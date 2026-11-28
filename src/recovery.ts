@@ -41,7 +41,9 @@ export function recoverProject(localValue: Project, remoteValue: Project, baseVa
   };
   const kept = entries(remote);
   const baseline = base ? entries(base) : [];
-  let activeId = remote.drawingId;
+  // The active drawing is a window's navigation choice, not a remote edit. Keep
+  // the requested drawing even when its content is unchanged from the baseline.
+  let activeId = local.drawingId;
   for (const entry of entries(local)) {
     const copy = structuredClone(entry);
     remapImages(copy);

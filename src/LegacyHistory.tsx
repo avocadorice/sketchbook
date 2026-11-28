@@ -5,7 +5,7 @@ export function LegacyHistory({ project, selection, disabled, onSelect }: {
   project: Project; selection: LegacySelection; disabled: boolean; onSelect: (selection: LegacySelection) => void;
 }): React.JSX.Element {
   return <section className="legacy-history" aria-label="Archived sketch history">
-    <p className="archive-notice">Archived problem · Read only. Create a new problem for a new sketch.</p>
+    <p className="archive-notice">Archived sketch · Read only. Use New sketch to start another drawing.</p>
     <button disabled={disabled} aria-current={selection === null ? 'step' : undefined} onClick={() => onSelect(null)}>
       {project.draft.index === null ? 'Unfinished sketch' : 'Last open sketch'}{project.draft.title && ` · ${project.draft.title}`}
     </button>

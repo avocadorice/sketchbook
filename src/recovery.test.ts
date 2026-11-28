@@ -115,3 +115,21 @@ test('concurrent sketch metadata edits also preserve one canvas per recovered pr
   assert.deepEqual(recovered.problems?.find(p => p.id === base.problemId)?.companies, ['Storage']);
   assert.equal(isSketchProject(openProblem(recovered, 0)), true);
 });
+
+test('recovering a stale navigation keeps the requested unchanged sketch selected', () => {
+  const first = createSketchProject('First diagram');
+  first.draft.scene.elements = [{ id: 'first', text: 'First diagram' }];
+  const second = createSketchProject('Second diagram');
+  second.draft.scene.elements = [{ id: 'second', text: 'Second diagram' }];
+  const base: Project = { ...first, problems: [...first.problems!, ...second.problems!],
+    past: [{ savedAt: 1, problemId: second.problemId, drawingId: second.drawingId, attemptNumber: second.attemptNumber, attempt: second.attempt, draft: second.draft }] };
+  const requested = openProblem(base, 0);
+  const remote = structuredClone(base);
+  remote.draft.notes = 'Changed in another window';
+  const recovered = recoverProject(requested, remote, base);
+  assert.equal(recovered.drawingId, second.drawingId);
+  assert.deepEqual(recovered.draft.scene, second.draft.scene);
+  assert.equal(recovered.past?.find(entry => entry.drawingId === first.drawingId)?.draft.notes, 'Changed in another window');
+  assert.equal(recovered.problems?.length, 2);
+  assert.equal(recovered.past?.length, 1);
+});

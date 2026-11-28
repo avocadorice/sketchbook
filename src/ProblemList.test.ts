@@ -40,7 +40,7 @@ test('legacy checkpoint and draft browsing contains no editing or checkpoint cre
   project.attempt = checkpoint(project.attempt, project.draft.scene, 'Requirements', 'Old notes');
   project.drafts = { '0': { ...project.draft, title: 'Unsaved requirements' } };
   const markup = renderToStaticMarkup(createElement(LegacyHistory, { project, selection: { index: 0 }, disabled: false, onSelect() {} }));
-  assert.match(markup, /Archived problem · Read only/);
+  assert.match(markup, /Archived sketch · Read only/);
   assert.match(markup, /aria-current="step">1\. Requirements/);
   assert.match(markup, /View saved draft/);
   assert.match(markup, /Unfinished sketch/);

@@ -3,7 +3,7 @@ import { newestProblems, type Entry, type Problem } from './problems';
 import type { Project } from './storage';
 
 /** New canvases use the existing draft format; saved legacy history stays untouched. */
-export function createSketchProject(title = 'Untitled problem'): Project {
+export function createSketchProject(title = 'Untitled sketch'): Project {
   const problemId = crypto.randomUUID();
   const attempt = createAttempt(title);
   return { schemaVersion: 2, problemId, problems: [{ id: problemId, title, workspace: 'sketch' }],

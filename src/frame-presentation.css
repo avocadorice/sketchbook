@@ -1,0 +1,69 @@
+.frame-presentation {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100vh;
+  height: 100dvh;
+  padding: 0;
+  color: #f7f7f9;
+  background: #08090b;
+  outline: none;
+}
+.frame-presentation-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+.frame-presentation-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.frame-presentation-message { max-width: 40rem; padding: 24px; text-align: center; line-height: 1.6; }
+.frame-presentation-controls {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 10px max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: #101115;
+  border-top: 1px solid #272932;
+}
+.frame-presentation-title {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #d8d9df;
+  font-size: 13px;
+}
+.frame-presentation-controls button {
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #454854;
+  border-radius: 7px;
+  background: #22252d;
+  color: #f7f7f9;
+  font: inherit;
+  cursor: pointer;
+}
+.frame-presentation-controls button:hover { background: #343845; }
+.frame-presentation-controls button:focus-visible { outline: 2px solid #b5a4f5; outline-offset: 2px; }
+.frame-presentation-controls button:disabled { opacity: .35; cursor: default; }
+@media (max-width: 540px) {
+  .frame-presentation-controls { flex-wrap: wrap; gap: 6px; }
+  .frame-presentation-title { flex-basis: calc(100% - 180px); }
+  .frame-presentation-controls button { min-height: 44px; }
+}

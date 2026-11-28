@@ -8,34 +8,35 @@
 @end
 @implementation Sketchbook
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
- self.baseURL=[NSURL URLWithString:[[NSUserDefaults standardUserDefaults] stringForKey:@"SketchbookURL"] ?: [NSBundle.mainBundle objectForInfoDictionaryKey:@"SketchbookURL"] ?: @"http://localhost:8095/static/practice/index.html"];
+ self.baseURL=[NSURL URLWithString:[[NSUserDefaults standardUserDefaults] stringForKey:@"SketchbookURL"] ?: [NSBundle.mainBundle objectForInfoDictionaryKey:@"SketchbookURL"] ?: @"http://127.0.0.1:8096/system-design/index.html"];
  [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
  [NSApp setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]];
  NSMenu *menu=[NSMenu new]; NSMenuItem *app=[NSMenuItem new]; NSMenu *am=[NSMenu new];
- [am addItemWithTitle:@"About System Design Practice" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
- [am addItemWithTitle:@"Quit System Design Practice" action:@selector(terminate:) keyEquivalent:@"q"]; app.submenu=am; [menu addItem:app];
+ [am addItemWithTitle:@"About Excalidraw (locally hosted)" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+ [am addItemWithTitle:@"Quit Excalidraw (locally hosted)" action:@selector(terminate:) keyEquivalent:@"q"]; app.submenu=am; [menu addItem:app];
  NSMenuItem *edit=[NSMenuItem new]; edit.title=@"Edit"; NSMenu *em=[[NSMenu alloc] initWithTitle:@"Edit"];
  for(NSArray *a in @[@[@"Undo",@"undo:",@"z"],@[@"Cut",@"cut:",@"x"],@[@"Copy",@"copy:",@"c"],@[@"Paste",@"paste:",@"v"],@[@"Select All",@"selectAll:",@"a"]]) [em addItemWithTitle:a[0] action:NSSelectorFromString(a[1]) keyEquivalent:a[2]];
  edit.submenu=em;[menu addItem:edit];
  NSMenuItem *view=[NSMenuItem new];view.title=@"View";NSMenu *vm=[[NSMenu alloc] initWithTitle:@"View"];
- NSMenuItem *reload=[vm addItemWithTitle:@"Reload System Design Practice" action:@selector(reload:) keyEquivalent:@"r"];reload.target=self;view.submenu=vm;[menu addItem:view];NSApp.mainMenu=menu;
+ NSMenuItem *reload=[vm addItemWithTitle:@"Reload Excalidraw" action:@selector(reload:) keyEquivalent:@"r"];reload.target=self;view.submenu=vm;[menu addItem:view];NSApp.mainMenu=menu;
  self.web=[[WKWebView alloc] initWithFrame:NSZeroRect configuration:[WKWebViewConfiguration new]];self.web.navigationDelegate=self;self.web.UIDelegate=self;
  self.window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,1400,900) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
- self.window.title=@"System Design Practice";self.window.contentView=self.web;self.window.delegate=self;self.window.minSize=NSMakeSize(950,650);[self.window setFrameAutosaveName:@"SketchbookWindow"];[self.window center];[self show];[self load];
+ self.window.title=@"Excalidraw (locally hosted)";self.window.contentView=self.web;self.window.delegate=self;self.window.minSize=NSMakeSize(950,650);[self.window setFrameAutosaveName:@"SketchbookWindow"];[self.window center];[self show];[self load];
 }
 - (void)load {[self.web loadRequest:[NSURLRequest requestWithURL:self.baseURL]];}
 - (void)show {[self.window makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];}
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)flag {[self show];return YES;}
-- (void)alert:(NSString *)message {NSAlert *a=[NSAlert new];a.messageText=@"System Design Practice";a.informativeText=message;[a runModal];}
+- (void)alert:(NSString *)message {NSAlert *a=[NSAlert new];a.messageText=@"Excalidraw";a.informativeText=message;[a runModal];}
 - (void)reload:(id)sender {[self.web callAsyncJavaScript:@"if(window.sketchbookFlushDraft) await window.sketchbookFlushDraft();" arguments:@{} inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){if(error)[self alert:@"Save or export your sketch before reloading."];else [self load];}];}
 - (BOOL)windowShouldClose:(NSWindow *)sender {[self.web evaluateJavaScript:@"window.sketchbookFlushDraft?.().catch(()=>{})" completionHandler:nil];[sender orderOut:nil];return NO;}
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
- [self.web callAsyncJavaScript:@"if(window.sketchbookFlushDraft) await window.sketchbookFlushDraft();" arguments:@{} inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){if(error){[self alert:@"Your drawing could not be saved. Keep System Design Practice open and retry, or export your sketch."];[NSApp replyToApplicationShouldTerminate:NO];}else [NSApp replyToApplicationShouldTerminate:YES];}];return NSTerminateLater;
+ [self.web callAsyncJavaScript:@"if(window.sketchbookFlushDraft) await window.sketchbookFlushDraft();" arguments:@{} inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){if(error){[self alert:@"Your drawing could not be saved. Keep Excalidraw open and retry, or export your sketch."];[NSApp replyToApplicationShouldTerminate:NO];}else [NSApp replyToApplicationShouldTerminate:YES];}];return NSTerminateLater;
 }
-- (void)webView:(WKWebView *)web didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {if(error.code!=NSURLErrorCancelled)[self alert:@"Cannot reach the Mac mini. Check that Tailscale is connected on both Macs, then choose View → Reload System Design Practice."];}
+- (void)webView:(WKWebView *)web didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {if(error.code!=NSURLErrorCancelled)[self alert:@"Cannot reach the Mac mini. Check that Tailscale is connected on both Macs, then choose View → Reload Excalidraw."];}
 - (void)webView:(WKWebView *)web decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))handler {
  NSURL *url=action.request.URL;
  if(action.shouldPerformDownload){handler(WKNavigationActionPolicyDownload);return;}
+ if(!action.targetFrame && [@[@"http",@"https"] containsObject:url.scheme]){[[NSWorkspace sharedWorkspace] openURL:url];handler(WKNavigationActionPolicyCancel);return;}
  if(([url.scheme isEqual:self.baseURL.scheme]&&[url.host isEqual:self.baseURL.host]&&((!url.port&&!self.baseURL.port)||[url.port isEqual:self.baseURL.port]))||[url.scheme isEqual:@"blob"]||[url.absoluteString isEqual:@"about:blank"]){handler(WKNavigationActionPolicyAllow);return;}
  if(action.navigationType==WKNavigationTypeLinkActivated&&[@[@"https",@"http"] containsObject:url.scheme])[[NSWorkspace sharedWorkspace] openURL:url];handler(WKNavigationActionPolicyCancel);
 }

@@ -1,19 +1,12 @@
-# Interview Pad: System Design
+# Excalidraw (locally hosted)
 
-This directory is the **System Design** component of [Interview Pad](../README.md), alongside its LeetCode mode. The canonical project is `/Users/bhsiao/AI/interviewpad/`, with this component in `system-design/`. Follow the [parent README](../README.md#installed-mac-app-and-tailnet) to launch the installed app, or start and build the combined app from `../`; use its top-bar mode selector. Existing data and tutor history remain in this directory. The standalone commands below are retained for component development and legacy compatibility.
+A standalone Excalidraw canvas with Tutor, served from `/system-design/index.html`. The directory and storage identifiers retain their historical names so existing drawings, images, checkpoints, drafts and tutor conversations stay compatible.
 
-A dark Excalidraw workspace for working through system designs. Organize practice problems into numbered attempts, edit ordered checkpoints, and ask an AI tutor about a specific part of your diagram without scattering the conversation across providers.
+The app opens directly to the drawing. **Past Excalidraws** opens the separate **Question Bank**, where search covers titles, tags and text in saved sketches and checkpoints. There are no Problems/Current problem tabs, tag filters, Focus toggles or Review controls in the editor. Archived checkpoints remain available through **Sketch details**.
 
-In the Problems pane, add comma-separated company names under **Company tags for this problem** and click **Save tags**. Tags are shared across the problem's attempts, appear in the problem list, and are included in exports. Use **Filter by company** or search a company name to find tagged problems.
+Use **F** to create a frame for each slide, then **Present**. Frames are ordered top-to-bottom, then left-to-right. Use **← / →**, Page Up/Down, Space, Home/End, or navigation buttons; **Esc** closes. Touch devices can swipe. Slides are immutable SVG snapshots rendered locally with their embedded images and frame clipping; presentation does not change the editable drawing.
 
-If another window saves first, **Retry saving** fetches the latest library and recovers your changes. Conflicting edits to the same drawing are kept as separate attempts; the saved attempt retains its tutor conversation, and the recovered copy starts a new one. **Export recovery backup** also saves everything currently open to a JSON file.
-
-- **Practice Problems and Tutor stay visible together**, with independent show/hide controls.
-- **Search** problem titles and text inside any saved checkpoint or draft.
-- **Checkpoints** have inline titles, reorder controls, deletion with immediate undo, and incremental or clean-slate starts.
-- **Tutor sees the visible canvas** at your current zoom and pan, captured as PNG pixels. Hold **Option + Shift and drag** to add one or more temporary focus regions, separate from the sketch. Regions stay anchored to the diagram while zooming and panning; visible portions are sent as numbered crops. Clear focus to return to the full viewport. Each question lets you view its exact submitted image.
-- **One conversation per attempt** survives agent switches and device changes. A question at checkpoint 3 includes checkpoints 1–2; later checkpoint scenes and conversations are excluded. The full transcript remains visible.
-- **Native macOS app**, or use a browser over your Tailscale network.
+If another window saves first, the app fetches the latest revision and automatically reconciles the library. Edits to different sketches merge. Conflicting edits to the same sketch are kept separately with distinct conversations, while the original drawing and conversation stay intact. Host disconnection never silently switches to a browser-only library. **Retry saving** and **Export recovery backup** remain available for errors that require recovery.
 
 ## Standalone component
 
@@ -35,11 +28,11 @@ The server defaults to listening on all interfaces for LAN compatibility; `--hos
 
 ## Standalone macOS wrapper
 
-The installed combined app is **Interview Pad.app**; see the [parent README](../README.md#installed-mac-app-and-tailnet). These commands build the legacy component wrapper for development.
+The installed combined app is **Excalidraw (locally hosted).app**; see the [parent README](../README.md#installed-mac-app-and-tailnet). These commands build the legacy component wrapper for development.
 
 ```sh
 SKETCHBOOK_URL='https://your-host.your-tailnet.ts.net/static/practice/index.html' bash mac/build.sh
-open "$HOME/Applications/System Design Practice.app"
+open "$HOME/Applications/Excalidraw (locally hosted).app"
 ```
 
 The wrapper uses WKWebView, native file dialogs, dark appearance and normal Mac keyboard shortcuts. Build with Xcode Command Line Tools. It connects to your host; it does not start a second library. The application is locally signed, not notarized. An installed app's URL can be changed with:
@@ -81,9 +74,9 @@ Personal data stays in `.local/`, excluded from Git:
 
 Back up **all of `.local/`**, preferably while the server is stopped. Export all problems includes sketch data; Tutor's Export downloads the visible conversation. A complete migration, including images attached to chats, requires copying `.local/`. Imports get new attempt IDs, so importing a duplicate never mixes its tutor conversation with the original.
 
-Each practice problem has an editable title and its own numbered attempts. Legacy entries with matching titles are grouped without changing their attempt IDs or tutor history. Historical bundle/preferences identifiers are retained so the renamed app keeps existing settings.
+Each sketch has an editable title; archived attempts keep their existing identifiers. Legacy entries with matching titles are grouped without changing their attempt IDs or tutor history. Historical bundle/preferences identifiers are retained so the renamed app keeps existing settings.
 
-Saves use optimistic revisions. Two devices can read the same library; a stale editor cannot overwrite another device's changes. Reload a stale editor after exporting any unsaved draft.
+Saves use optimistic revisions and automatic three-way recovery. A stale editor cannot overwrite another device's changes; conflicting work is retained as a separate drawing.
 
 Deleting a checkpoint removes its changes and rebuilds later incremental checkpoints. A clean-slate checkpoint creates an explicit boundary, so earlier edits cannot reappear through it. Switching checkpoints retains unsaved drafts. Undo restores the most recent deletion until another sketch edit or navigation; daily backups provide additional recovery. Removed attempt conversations remain on disk for recovery. Legacy notes and timing data are preserved in storage/import/export, though their controls are no longer shown.
 
