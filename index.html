@@ -4,14 +4,55 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#15171c" />
-    <meta name="apple-mobile-web-app-title" content="System Design" />
+    <meta name="apple-mobile-web-app-title" content="Excalidraw" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./system-design.svg" />
-    <meta name="description" content="Practice system design with Excalidraw sketches, attempts, checkpoints and an AI tutor." />
+    <link rel="apple-touch-icon" sizes="180x180" href="./excalidraw-180.png" />
+    <meta name="description" content="A clean Excalidraw canvas with Tutor and frame presentations, hosted on your Mac." />
     <title>Excalidraw (locally hosted)</title>
+    <style>
+      .excalidraw-boot{box-sizing:border-box;max-width:640px;margin:12vh auto;padding:28px;color:#e5e7eb;background:#20232b;border:1px solid #484e5b;border-radius:12px;font:16px/1.6 system-ui,sans-serif}.excalidraw-boot h1{margin:0 0 12px;font-size:24px}.excalidraw-boot p{margin:12px 0}.excalidraw-boot a,.excalidraw-boot button{display:inline-block;padding:9px 16px;border:1px solid #a58bd4;border-radius:7px;background:#3c3156;color:#fff;font:inherit;text-decoration:none;cursor:pointer}.excalidraw-boot details{margin:18px 0;color:#bec5d2}.excalidraw-boot pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 monospace}.excalidraw-boot [hidden]{display:none!important}@media(max-width:700px){.excalidraw-boot{margin:24px 16px;padding:22px}}
+    </style>
+    <script id="excalidraw-boot-script">
+      (function () {
+        function showFailure(error, slow) {
+          var heading = document.getElementById('excalidraw-boot-heading');
+          var message = document.getElementById('excalidraw-boot-message');
+          if (!heading || !message) return;
+          heading.textContent = slow ? 'The editor is taking longer than expected' : 'Excalidraw could not start';
+          message.textContent = 'Reload the page. If it still cannot open, this browser may need an update. Your saved sketches remain on the host Mac.';
+          if (error) {
+            var details = document.getElementById('excalidraw-boot-details');
+            var text = document.getElementById('excalidraw-boot-error');
+            if (details && text) {
+              text.textContent = String(error.message || error).slice(0, 800);
+              details.hidden = false;
+            }
+          }
+        }
+        var timer = window.setTimeout(function () { showFailure(null, true); }, 15000);
+        window.excalidrawBootFailed = function (error) { window.clearTimeout(timer); showFailure(error, false); };
+        window.excalidrawBootComplete = function () { window.clearTimeout(timer); };
+        window.addEventListener('error', function (event) {
+          window.excalidrawBootFailed(event.error || event.message || 'A required editor file could not load.');
+        }, true);
+        window.addEventListener('unhandledrejection', function (event) {
+          window.excalidrawBootFailed(event.reason || 'The editor could not finish loading.');
+        });
+      }());
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main id="excalidraw-boot" class="excalidraw-boot" role="status">
+        <h1 id="excalidraw-boot-heading">Opening Excalidraw…</h1>
+        <p id="excalidraw-boot-message">If this screen stays here, the editor could not load in this browser.</p>
+        <noscript><p>JavaScript is turned off. Enable JavaScript in your browser settings, then reload this page.</p></noscript>
+        <details id="excalidraw-boot-details" hidden><summary>Error details</summary><pre id="excalidraw-boot-error"></pre></details>
+        <a href="">Reload page</a>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

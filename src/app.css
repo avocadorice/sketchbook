@@ -105,7 +105,7 @@
 .problem-pane-resizer:hover, .problem-pane-resizer:active { background: #635475; }
 .problem-pane-resizer:focus-visible { outline: 2px solid #c4a4ff; outline-offset: -2px; }
 /* Measure the available viewport consistently, including before the first layout pass. */
-.practice-app { height: 100dvh; min-height: 0; overflow: hidden; }
+.practice-app { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 .practice-header, .workspace-status { flex: none; }
 .workspace { min-width: 0; overflow: hidden; }
 .workspace > .drawing, .workspace > .tutor-panel { height: auto; min-height: 0; grid-column: auto; }

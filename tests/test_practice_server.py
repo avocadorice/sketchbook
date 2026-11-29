@@ -135,6 +135,7 @@ def test_malformed_saves_are_refused(running, body):
 def test_serves_only_static_pages(running):
     _, port = running
     response, body = call(port, "GET", "/static/practice/index.html")
+    assert response.getheader("Cache-Control") == "no-cache"
     assert response.status == 200 and b"practice" in body
     for path in ["/static/../__init__.py", "/static/%2e%2e/__init__.py", "/__init__.py"]:
         response, body = call(port, "GET", path)

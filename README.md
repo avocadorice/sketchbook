@@ -8,6 +8,12 @@ Use **F** to create a frame for each slide, then **Present**. Frames are ordered
 
 If another window saves first, the app fetches the latest revision and automatically reconciles the library. Edits to different sketches merge. Conflicting edits to the same sketch are kept separately with distinct conversations, while the original drawing and conversation stay intact. Host disconnection never silently switches to a browser-only library. **Retry saving** and **Export recovery backup** remain available for errors that require recovery.
 
+## iPad access
+
+With Tailscale connected on the iPad, open [Excalidraw](https://barneys-mac-mini.tail4d76f0.ts.net:10000/system-design/index.html) in Safari. Choose **Share → Add to Home Screen**, keep **Open as Web App** enabled if offered, name it **Excalidraw**, then tap **Add**. The shortcut opens the same hosted drawing library; it is installed separately on each device. See [Apple's iPad instructions](https://support.apple.com/en-gb/guide/ipad/ipad8f1f7a29/27/ipados/27).
+
+The Mac mini must remain awake and reachable through Tailscale. This shortcut does not add offline access. The current build targets Safari and iPadOS 15.4 or later. Presentations support swipes and on-screen previous/next buttons.
+
 ## Standalone component
 
 Requires Node 20.19+ or 22.12+, Python 3.10+, and macOS for the native wrapper and subscription CLI adapters.

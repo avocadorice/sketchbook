@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { safariMarkdownCompatibility } from './build/safariCompatibility';
 
 const localAssets = mkdtempSync(join(tmpdir(), "practicepad-design-assets-"));
 cpSync(fileURLToPath(new URL('./public/', import.meta.url)), localAssets, { recursive: true });
@@ -16,9 +17,11 @@ cpSync(
 
 export default defineConfig({
   base: "./",
+  plugins: [safariMarkdownCompatibility()],
   resolve: { dedupe: ["react", "react-dom"] },
   publicDir: localAssets,
   build: {
+    target: ['safari15.4', 'ios15.4'],
     outDir: "dist/practice",
     emptyOutDir: true,
   },

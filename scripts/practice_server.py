@@ -249,6 +249,10 @@ class PracticeHandler(SimpleHTTPRequestHandler):
             self.reply(200, {"revision": revision})
 
     def end_headers(self) -> None:
+        static_path = self.static_path()
+        if static_path and (static_path.endswith('.html') or Path(self.translate_path(self.path)).is_dir()):
+            # HTML must revalidate so older tabs do not keep references to removed build hashes.
+            self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
 

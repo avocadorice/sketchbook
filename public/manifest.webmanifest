@@ -1,12 +1,16 @@
 {
   "id": "/system-design/",
-  "name": "System Design",
-  "short_name": "System Design",
-  "description": "System design sketches, checkpoints, tutor conversations, and review.",
+  "name": "Excalidraw (locally hosted)",
+  "short_name": "Excalidraw",
+  "description": "A clean Excalidraw canvas with Tutor and frame presentations, hosted on your Mac.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#15171c",
   "theme_color": "#15171c",
-  "icons": [{ "src": "./system-design.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "icons": [
+    { "src": "./excalidraw-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./excalidraw-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./system-design.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
 }
