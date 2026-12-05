@@ -12,8 +12,8 @@
  [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
  [NSApp setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]];
  NSMenu *menu=[NSMenu new]; NSMenuItem *app=[NSMenuItem new]; NSMenu *am=[NSMenu new];
- [am addItemWithTitle:@"About Excalidraw (locally hosted)" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
- [am addItemWithTitle:@"Quit Excalidraw (locally hosted)" action:@selector(terminate:) keyEquivalent:@"q"]; app.submenu=am; [menu addItem:app];
+ [am addItemWithTitle:@"About Excalidraw" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+ [am addItemWithTitle:@"Quit Excalidraw" action:@selector(terminate:) keyEquivalent:@"q"]; app.submenu=am; [menu addItem:app];
  NSMenuItem *edit=[NSMenuItem new]; edit.title=@"Edit"; NSMenu *em=[[NSMenu alloc] initWithTitle:@"Edit"];
  for(NSArray *a in @[@[@"Undo",@"undo:",@"z"],@[@"Cut",@"cut:",@"x"],@[@"Copy",@"copy:",@"c"],@[@"Paste",@"paste:",@"v"],@[@"Select All",@"selectAll:",@"a"]]) [em addItemWithTitle:a[0] action:NSSelectorFromString(a[1]) keyEquivalent:a[2]];
  edit.submenu=em;[menu addItem:edit];
@@ -21,7 +21,7 @@
  NSMenuItem *reload=[vm addItemWithTitle:@"Reload Excalidraw" action:@selector(reload:) keyEquivalent:@"r"];reload.target=self;view.submenu=vm;[menu addItem:view];NSApp.mainMenu=menu;
  self.web=[[WKWebView alloc] initWithFrame:NSZeroRect configuration:[WKWebViewConfiguration new]];self.web.navigationDelegate=self;self.web.UIDelegate=self;
  self.window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,1400,900) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
- self.window.title=@"Excalidraw (locally hosted)";self.window.contentView=self.web;self.window.delegate=self;self.window.minSize=NSMakeSize(950,650);[self.window setFrameAutosaveName:@"SketchbookWindow"];[self.window center];[self show];[self load];
+ self.window.title=@"Excalidraw";self.window.contentView=self.web;self.window.delegate=self;self.window.minSize=NSMakeSize(950,650);[self.window setFrameAutosaveName:@"SketchbookWindow"];[self.window center];[self show];[self load];
 }
 - (void)load {[self.web loadRequest:[NSURLRequest requestWithURL:self.baseURL]];}
 - (void)show {[self.window makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];}

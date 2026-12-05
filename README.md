@@ -1,4 +1,4 @@
-# Excalidraw (locally hosted)
+# Excalidraw
 
 A standalone Excalidraw canvas with Tutor, served from `/system-design/index.html`. The directory and storage identifiers retain their historical names so existing drawings, images, checkpoints, drafts and tutor conversations stay compatible.
 
@@ -34,11 +34,11 @@ The server defaults to listening on all interfaces for LAN compatibility; `--hos
 
 ## Standalone macOS wrapper
 
-The installed combined app is **Excalidraw (locally hosted).app**; see the [parent README](../README.md#installed-mac-app-and-tailnet). These commands build the legacy component wrapper for development.
+The installed combined app is **Excalidraw.app**. See the [parent README](../README.md#installed-mac-app-and-tailnet). These commands build the component wrapper for development.
 
 ```sh
 SKETCHBOOK_URL='https://your-host.your-tailnet.ts.net/static/practice/index.html' bash mac/build.sh
-open "$HOME/Applications/Excalidraw (locally hosted).app"
+open "$HOME/Applications/Excalidraw.app"
 ```
 
 The wrapper uses WKWebView, native file dialogs, dark appearance and normal Mac keyboard shortcuts. Build with Xcode Command Line Tools. It connects to your host; it does not start a second library. The application is locally signed, not notarized. An installed app's URL can be changed with:

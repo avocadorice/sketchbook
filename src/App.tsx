@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Excalidraw, MainMenu, restoreElements } from "@excalidraw/excalidraw";
+import { Excalidraw, Footer, MainMenu, restoreElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { normalizeScene, type Scene } from "./history";
@@ -56,7 +56,6 @@ export function App(): React.JSX.Element {
   const [loaded, setLoaded] = useState<{ project: Project; revision: string | null }>();
   const [error, setError] = useState("");
   const [sourceNotice, setSourceNotice] = useState("");
-  useEffect(() => { document.title = 'Excalidraw (locally hosted)'; }, []);
   useEffect(() => { void loadProject().then(async value => {
     if (!value) { setLoaded({ project: createSketchProject(), revision: null }); return; }
     let project = organizeProblems(value.project);
@@ -82,7 +81,7 @@ function Practice({ initial, initialRevision, sourceNotice }: {
 }): React.JSX.Element {
   const api = useRef<ExcalidrawImperativeAPI | null>(null);
   const [showDetails, setShowDetails] = useState(false);
-  const [showTutor, setShowTutor] = useState(localStorage.getItem("practice-tutor-pane") !== "hidden");
+  const [showTutor, setShowTutor] = useState(() => localStorage.getItem("practice-tutor-pane") === "visible");
   const tutorLayout = useTutorPaneLayout(showDetails, problemDividerWidth, showTutor);
   const problemLayout = useProblemPaneLayout(tutorLayout.workspaceRef);
   const [presentation, setPresentation] = useState<PresentationSnapshot | null>(null);
@@ -107,9 +106,12 @@ function Practice({ initial, initialRevision, sourceNotice }: {
   const savedLabel = storageLocation() === "host" ? "Saved on the host Mac" : "Saved in this browser";
   const [saveStatus, setSaveStatus] = useState(savedLabel);
   const [saveError, setSaveError] = useState("");
+  const [importError, setImportError] = useState("");
   const [busy, setBusy] = useState(false);
   const [canvasKey, setCanvasKey] = useState(0);
   const [message, setMessage] = useState(sourceNotice);
+  const [feedbackRequest, setFeedbackRequest] = useState<{ tab: "new" | "queue"; returnFocus?: HTMLElement | null } | null>(null);
+  const importFile = useRef<HTMLInputElement>(null);
   const queuedVideos = useRef(new Set<string>());
   const loadingCanvas = useRef(false);
   const operationPending = useRef(false);
@@ -176,7 +178,7 @@ function Practice({ initial, initialRevision, sourceNotice }: {
   }, []);
   const change = useCallback((next: Project): void => {
     if (!isSketchProject(current.current)) return;
-    current.current = next; setProject(next); setMessage("");
+    current.current = next; setProject(next); setMessage(""); setImportError("");
     void persist(next).catch(() => { /* The visible save error keeps the draft available. */ });
   }, [persist]);
   useEffect(() => { localStorage.setItem("practice-tutor-pane", showTutor ? "visible" : "hidden"); }, [showTutor]);
@@ -239,17 +241,17 @@ function Practice({ initial, initialRevision, sourceNotice }: {
     operationPending.current = true;
     const old = current.current; const fresh = createSketchProject();
     const next: Project = { ...fresh, problems: [...(old.problems ?? []), ...fresh.problems!], files: old.files, past: shelveProject(old) };
-    setBusy(true); loadingCanvas.current = true;
+    setBusy(true); setImportError(""); loadingCanvas.current = true;
     try { const saved = await persist(next); loadCanvas(saved); setMessage("New sketch ready."); }
     catch { loadingCanvas.current = false; }
     finally { operationPending.current = false; setBusy(false); }
   };
   const importAttempt = async (file: File): Promise<void> => {
     if (busy || operationPending.current) return;
-    operationPending.current = true; setBusy(true); loadingCanvas.current = true;
+    operationPending.current = true; setBusy(true); setImportError(""); loadingCanvas.current = true;
     let imported: Project;
     try { imported = parseImport(await file.text(), file.name.replace(/\.(excalidraw|json)$/i, "")); }
-    catch (error) { setMessage(`Not imported: ${error instanceof Error ? error.message : String(error)}`); operationPending.current = false; loadingCanvas.current = false; setBusy(false); return; }
+    catch (error) { setImportError(`Not imported: ${error instanceof Error ? error.message : String(error)}`); operationPending.current = false; loadingCanvas.current = false; setBusy(false); return; }
     imported = organizeProblems(imported);
     const problemIds = new Map(imported.problems!.map(p => [p.id, crypto.randomUUID()]));
     imported.problems = imported.problems!.map(p => ({ ...p, id: problemIds.get(p.id)! }));
@@ -334,22 +336,18 @@ function Practice({ initial, initialRevision, sourceNotice }: {
     focusStart.current = null; setFocusScreen(null); setFocusing(event.altKey && event.shiftKey);
   };
   const activeProblem = project.problems?.find(p => p.id === project.problemId);
+  const openFeedback = (tab: "new" | "queue"): void => {
+    setFeedbackRequest({ tab, returnFocus: drawingBox.current?.querySelector<HTMLButtonElement>(".main-menu-trigger") });
+  };
+  const presentButton = <button type="button" className="sketch-present" disabled={busy} title="Present frames as slides · use ← and → to navigate"
+    onClick={() => { if (api.current) setPresentation(capturePresentation(api.current)); }}>Present</button>;
   return <div className="practice-app excalidraw-standalone">
     <header className="practice-header excalidraw-header">
-      <div className="app-identity"><h1>Excalidraw <span>(locally hosted)</span></h1><input aria-label="Sketch title" maxLength={2000} disabled={busy} readOnly={readOnly} value={attempt.prompt} placeholder="Untitled sketch" onChange={e => change(renameProblem(current.current, e.target.value))} /></div>
-      <nav aria-label="Canvas tools">
-        <a className="past-drawings-link" href="/?mode=questions&kind=excalidraw" target="_blank" rel="noreferrer">Past Excalidraws ↗</a>
-        <button disabled={busy} onClick={() => void newProblem()}>New sketch</button>
-        <button disabled={busy} title="Present frames as slides · use ← and → to navigate" onClick={() => { if (api.current) setPresentation(capturePresentation(api.current)); }}>Present</button>
-        <button aria-pressed={showTutor} onClick={() => setShowTutor(!showTutor)}>Tutor</button>
-        {readOnly && <button aria-pressed={showDetails} onClick={() => setShowDetails(!showDetails)}>Sketch details</button>}
-        <details className="sketch-file-menu"><summary aria-label="Sketch files" title="Import or export drawings">Files</summary><div>
-          <label className="import-attempt">Import sketch or library<input type="file" accept="application/json,.json,.excalidraw" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importAttempt(file); }} /></label>
-          <button disabled={busy} onClick={exportLibrary}>Export all drawings</button>
-        </div></details>
-      </nav>
-      <Feedback mode="system-design" />
+      <div className="app-identity"><h1>Excalidraw</h1><input aria-label="Sketch title" maxLength={2000} disabled={busy} readOnly={readOnly} value={attempt.prompt} placeholder="Untitled sketch" onChange={e => change(renameProblem(current.current, e.target.value))} /></div>
     </header>
+    <Feedback mode="system-design" menuRequest={feedbackRequest} />
+    <input ref={importFile} type="file" accept="application/json,.json,.excalidraw" hidden disabled={busy}
+      onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importAttempt(file); }} />
     <main ref={tutorLayout.workspaceRef} className={`workspace${tutorLayout.stacked ? ' workspace-stacked' : ''}`} style={{
       gridTemplateColumns: `${showDetails ? `${problemLayout.width}px ${problemDividerWidth}px ` : ""}minmax(0,1fr)${showTutor && !tutorLayout.stacked ? ` ${tutorDividerWidth}px ${tutorLayout.size}px` : ""}`,
       gridTemplateRows: tutorLayout.stacked ? `minmax(0,1fr) ${tutorDividerWidth}px ${tutorLayout.size}px` : undefined,
@@ -367,8 +365,30 @@ function Practice({ initial, initialRevision, sourceNotice }: {
         <Excalidraw theme="dark" aiEnabled={false} key={canvasKey} excalidrawAPI={onReady} onChange={onCanvasChange}
           onPaste={data => { const old = current.current; if (isSketchProject(old) && data.text) queueVideos(findYoutubeVideos(data.text), old, true); return true; }} initialData={{ elements: canvasElements(draft.scene), appState: { viewBackgroundColor: draft.scene.backgroundColor }, files: project.files }} viewModeEnabled={busy || readOnly}
           UIOptions={{ canvasActions: { loadScene: !readOnly, clearCanvas: !readOnly, changeViewBackgroundColor: !readOnly } }}>
-          <MainMenu>{!readOnly && <MainMenu.DefaultItems.LoadScene />}<MainMenu.DefaultItems.SaveToActiveFile /><MainMenu.DefaultItems.Export />{!readOnly && <><MainMenu.DefaultItems.ClearCanvas /><MainMenu.Separator /><MainMenu.DefaultItems.ChangeCanvasBackground /></>}</MainMenu>
+          <MainMenu>
+            {!readOnly && <MainMenu.DefaultItems.LoadScene />}
+            <MainMenu.DefaultItems.SaveToActiveFile />
+            <MainMenu.DefaultItems.Export />
+            {!readOnly && <MainMenu.DefaultItems.ClearCanvas />}
+            <MainMenu.Separator />
+            <MainMenu.ItemLink href="/?mode=questions&kind=excalidraw" target="_blank" rel="noreferrer">Past Excalidraws</MainMenu.ItemLink>
+            <MainMenu.Item disabled={busy} onClick={() => void newProblem()}>New sketch</MainMenu.Item>
+            <MainMenu.Item disabled={busy} onClick={() => importFile.current?.click()}>Import sketch or library</MainMenu.Item>
+            <MainMenu.Item disabled={busy} onClick={exportLibrary}>Export all drawings</MainMenu.Item>
+            <MainMenu.Item onClick={() => setShowTutor(value => !value)}>{showTutor ? "Hide Tutor" : "Show Tutor"}</MainMenu.Item>
+            {readOnly && <MainMenu.Item onClick={() => setShowDetails(value => !value)}>{showDetails ? "Hide sketch details" : "Sketch details"}</MainMenu.Item>}
+            <MainMenu.Separator />
+            <MainMenu.Item onClick={() => openFeedback("new")}>Feedback</MainMenu.Item>
+            <MainMenu.Item onClick={() => openFeedback("queue")}>Apply updates</MainMenu.Item>
+            <MainMenu.ItemCustom className="sketch-menu-status">{saveStatus}{message && <div>{message}</div>}</MainMenu.ItemCustom>
+            {!readOnly && <><MainMenu.Separator /><MainMenu.DefaultItems.ChangeCanvasBackground /></>}
+          </MainMenu>
+          <Footer>{presentButton}</Footer>
         </Excalidraw>
+        <div className="sketch-mobile-actions">
+          {presentButton}
+          <button type="button" aria-label="Keyboard shortcuts" onClick={() => api.current?.updateScene({ appState: { openDialog: { name: "help" } } })}>?</button>
+        </div>
         <div className="focus-overlays">{focuses.map((focus, i) => { const box = sceneToScreen(focus, view); return <div key={i} className="focus-box" style={{ left: box.x, top: box.y, width: box.width, height: box.height }}><span>Focus {i + 1} <button aria-label={`Remove focus ${i + 1}`} onClick={() => setFocuses(old => old.filter((_, n) => n !== i))}>×</button></span></div>; })}
         {focusScreen && <div className="focus-box selecting" style={{ left: focusScreen.x, top: focusScreen.y, width: focusScreen.width, height: focusScreen.height }} />}</div>
         {(focusing || focusStart.current) && <div className="focus-picker" aria-label="Drag tutor focus area" onPointerDown={e => { const box = e.currentTarget.getBoundingClientRect(); focusStart.current = { x: e.clientX - box.left, y: e.clientY - box.top }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={e => { const start = focusStart.current; if (!start) return; const b = e.currentTarget.getBoundingClientRect(); const x = e.clientX - b.left, y = e.clientY - b.top; setFocusScreen({ x: Math.min(x, start.x), y: Math.min(y, start.y), width: Math.abs(x - start.x), height: Math.abs(y - start.y) }); }} onPointerUp={finishFocus} />}
@@ -377,6 +397,10 @@ function Practice({ initial, initialRevision, sourceNotice }: {
       <TutorPanel readOnly={readOnly} key={project.drawingId ?? "legacy"} hidden={!showTutor} drawingId={project.drawingId} attachmentScope={`${project.drawingId}:${draft.index === null ? draft.id ?? `next-${attempt.chapters.length}` : attempt.chapters[draft.index]?.id ?? draft.index}`} capture={capture} onHide={() => setShowTutor(false)} startFocus={() => setFocusing(true)} clearFocus={() => setFocuses([])} hasFocus={!!focuses.length} contextLabel={`${readOnly ? `Checkpoint ${(draft.index ?? attempt.chapters.length) + 1} · ` : ""}${focuses.length ? `${focuses.length} focus region${focuses.length === 1 ? "" : "s"}` : "Visible canvas"}`} />
     </main>
     {presentation && <FramePresentation snapshot={presentation} onClose={() => setPresentation(null)} />}
-    <footer className="workspace-status" hidden={!saveError && !message}><span>{saveStatus}</span>{message && <span>{message}</span>}{saveError && <span role="alert">{saveError} <button disabled={busy} onClick={() => void retrySave()}>Retry saving</button> <button disabled={busy} onClick={exportLibrary}>Export recovery backup</button></span>}</footer>
+    <div className="design-sr-only" role="status">{message}</div>
+    {(saveError || importError) && <footer className="workspace-status">
+      {importError && <span role="alert">{importError} <button onClick={() => setImportError("")}>Dismiss</button></span>}
+      {saveError && <span role="alert">{saveError} <button disabled={busy} onClick={() => void retrySave()}>Retry saving</button> <button disabled={busy} onClick={exportLibrary}>Export recovery backup</button></span>}
+    </footer>}
   </div>;
 }

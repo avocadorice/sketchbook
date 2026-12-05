@@ -193,20 +193,42 @@
 .feedback-backdrop textarea { border: 1px solid #484e5b; border-radius: 7px; background: #15171c; padding: .7rem; color: #e5e7eb; }
 
 /* The drawing workspace opens directly; browsing lives in Question Bank. */
-.excalidraw-standalone .excalidraw-header {min-height:66px;padding:8px 14px;gap:14px;flex-wrap:wrap;background:#1c1e25}
-.excalidraw-header .app-identity{flex:1 1 200px;max-width:none;min-width:120px}
-.excalidraw-header h1{font-size:12px;color:#b8becb;font-weight:600;letter-spacing:.02em}
-.excalidraw-header h1 span{font-weight:400;color:#8f98aa}
-.excalidraw-header .app-identity input{border:0;background:transparent;padding:4px 0 0;font-size:14px;font-weight:600;min-width:0;max-width:620px;outline-offset:3px}
-.excalidraw-header nav{align-items:center;flex-wrap:wrap;gap:7px;font-size:12px}
-.excalidraw-header button,.excalidraw-header summary{padding:7px 10px;font-size:12px;white-space:nowrap}
-.excalidraw-header .past-drawings-link{display:inline-flex;align-items:center;border:1px solid #4d5264;border-radius:7px;padding:8px 11px;color:#d5c5ff;text-decoration:none;background:#302a41;white-space:nowrap}
-.sketch-file-menu{position:relative}.sketch-file-menu>summary{cursor:pointer;list-style:none;color:#bcc2ce}.sketch-file-menu>summary::-webkit-details-marker{display:none}
-.sketch-file-menu>div{position:absolute;right:0;top:calc(100% + 10px);z-index:10;width:260px;border:1px solid #484e5b;border-radius:9px;padding:14px;background:#20232b;box-shadow:0 8px 28px #0008}
-.sketch-file-menu .import-attempt{margin:0 0 14px}.sketch-file-menu input{width:100%;font-size:12px;margin-top:8px}
+.excalidraw-standalone .excalidraw-header { padding: 8px 14px; background: #1c1e25; }
+.excalidraw-header .app-identity { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; }
+.excalidraw-header h1 { font-size: 13px; font-weight: 600; }
+.excalidraw-header .app-identity input { border: 0; background: transparent; font-size: 13px; min-width: 0; max-width: 620px; }
+.excalidraw-standalone .sketch-menu-status { padding: .35rem .5rem; color: var(--text-primary-color); font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere; }
+.excalidraw-standalone .sketch-menu-status > div { margin-top: .2rem; }
+.excalidraw-standalone .App-menu_bottom > .footer-center {
+  align-self: center;
+  width: auto;
+  margin-inline-start: auto;
+  margin-inline-end: .5rem;
+}
+.excalidraw-standalone .sketch-present, .sketch-mobile-actions button {
+  min-height: var(--lg-button-size, 2.25rem);
+  padding: 0 .65rem;
+  border: 0;
+  border-radius: var(--border-radius-lg, 8px);
+  box-shadow: 0 0 0 1px var(--color-surface-lowest, #17171c);
+  background: var(--color-surface-low, #232329);
+  color: var(--color-on-surface, #e5e7eb);
+  font: 500 .8rem var(--ui-font, system-ui);
+}
+.excalidraw-standalone .sketch-present:hover:enabled, .sketch-mobile-actions button:hover:enabled {
+  background: var(--island-bg-color, #303038);
+}
+.sketch-mobile-actions {
+  display: none;
+  position: absolute;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(68px + env(safe-area-inset-bottom));
+  z-index: 3;
+  gap: .5rem;
+}
+.sketch-mobile-actions button:last-child { min-width: 2.25rem; }
+.excalidraw--mobile ~ .sketch-mobile-actions { display: flex; }
 .sketch-details{border-left:0;border-right:1px solid #383c46;min-width:0}.sketch-details .pane-heading{padding:0 0 12px}
-@media(max-width:900px){.excalidraw-header .app-identity{flex-basis:100%}.excalidraw-header nav{flex-direction:row}.excalidraw-header .feedback-actions{margin-left:auto}}
 
 .excalidraw-standalone [hidden]{display:none!important}
-.excalidraw-standalone .practice-header>.feedback-controls{display:flex;gap:6px;align-items:center;flex:none;max-width:none}
 .workspace-stacked>.sketch-details{grid-column:1;grid-row:1/-1;min-height:0;height:auto}

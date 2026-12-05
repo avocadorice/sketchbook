@@ -1,6 +1,6 @@
 {
   "id": "/system-design/",
-  "name": "Excalidraw (locally hosted)",
+  "name": "Excalidraw",
   "short_name": "Excalidraw",
   "description": "A clean Excalidraw canvas with Tutor and frame presentations, hosted on your Mac.",
   "start_url": "./index.html",
