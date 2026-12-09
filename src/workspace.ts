@@ -11,6 +11,12 @@ export function createSketchProject(title = 'Untitled sketch'): Project {
     draft: { id: crypto.randomUUID(), index: null, scene: sceneAt(attempt), title: '', notes: '' }, files: {} };
 }
 
+export function startSketch(previous: Project): Project {
+  const fresh = createSketchProject();
+  return { ...fresh, problems: [...(previous.problems ?? []), ...fresh.problems!],
+    files: previous.files, past: shelveProject(previous) };
+}
+
 export function isSketchEntry(entry: Entry, problem?: Problem): boolean {
   // Even an import with a sketch marker must never make old checkpoints editable.
   return problem?.workspace === 'sketch' && entry.attempt.chapters.length === 0 && entry.draft.index === null

@@ -197,6 +197,17 @@
 .excalidraw-header .app-identity { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; }
 .excalidraw-header h1 { font-size: 13px; font-weight: 600; }
 .excalidraw-header .app-identity input { border: 0; background: transparent; font-size: 13px; min-width: 0; max-width: 620px; }
+.excalidraw-standalone .excalidraw-header { flex-wrap: nowrap; gap: .65rem; align-items: center; }
+.excalidraw-header .new-drawing-button {
+  flex: none;
+  min-height: 2rem;
+  padding: .35rem .65rem;
+  border-color: #695981;
+  background: #362b49;
+  font-size: .78rem;
+  white-space: nowrap;
+}
+.excalidraw-header .new-drawing-button:hover:enabled { background: #483960; }
 .excalidraw-standalone .sketch-menu-status { padding: .35rem .5rem; color: var(--text-primary-color); font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere; }
 .excalidraw-standalone .sketch-menu-status > div { margin-top: .2rem; }
 .excalidraw-standalone .App-menu_bottom > .footer-center {

@@ -7,6 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from pathlib import Path
 from threading import Thread
+from types import SimpleNamespace
+from urllib.parse import urlencode
 
 import pytest
 
@@ -27,7 +29,7 @@ def running(tmp_path):
     (tmp_path / "dist/practice").mkdir(parents=True)
     (tmp_path / "dist/practice/index.html").write_text("<h1>practice</h1>")
     (tmp_path / "__init__.py").write_text("SECRET = 1\n")
-    httpd = practice.server(tmp_path, "127.0.0.1", 0)
+    httpd = practice.server(tmp_path, "127.0.0.1", 0, codex_home=tmp_path / "codex")
     Thread(target=httpd.serve_forever, daemon=True).start()
     yield tmp_path, httpd.server_address[1]
     httpd.shutdown()
@@ -47,6 +49,53 @@ def call(port, method, path, body=None, headers=None):
 def save(port, expected, project=PROJECT, headers=HEADERS):
     body = {"expected_revision": expected, "project": project}
     return call(port, "PUT", practice.API, body, headers)
+
+
+def test_drawing_search_combines_codex_history_and_links_from_saved_scenes(running):
+    from test_codex_handoff import LINK, item, rollout
+
+    root, port = running
+    export = root / "Circuit sketch.excalidraw"
+    (root / ".local/question-bank-codex-drawing-paths.json").write_text(json.dumps({str(export): "drawing-two"}))
+    rollout(root / "codex", [item("message", role="user", content=f"Open [this sketch](<{export}>)")])
+    linked_session = "d4e1f747-247d-47f2-a35f-3cda9330b047"
+    drive_id = "drive-fixture-file-123"
+    drive_url = f"https://docs.google.com/document/d/{drive_id}/edit"
+    archived_url = "https://example.org/published/previous-checkpoint"
+    project = {
+        **PROJECT, "drawingId": "drawing-one",
+        "draft": {"index": None, "scene": {"elements": [
+            {"id": "codex", "link": f"codex://threads/{linked_session}", "text": "Planning session"},
+            {"id": "drive", "text": f"Read the notes ({drive_url})."},
+        ]}},
+        "past": [{
+            **PROJECT, "drawingId": "drawing-two",
+            "attempt": {"chapters": [{"delta": {"changed": [{"id": "link", "set": {"link": archived_url}}]}}]},
+        }],
+    }
+    assert save(port, None, project)[0].status == 200
+
+    def lookup(ident, url):
+        assert ident == drive_id and url == drive_url
+        return "Design notes", "Secondary reference mentions café synchronization."
+
+    practice.PracticeHandler.drawing_search.drive = SimpleNamespace(lookup=lookup, pending=lambda: False)
+
+    def search(term):
+        response, result = call(port, "GET", f"{practice.DRAWING_SEARCH_API}?{urlencode({'q': term})}")
+        assert response.status == 200
+        return result["matches"]
+
+    assert search(linked_session) == {
+        "drawing-one": {"sources": [{"kind": "codex", "label": "Planning session", "url": f"codex://threads/{linked_session}"}]},
+    }
+    assert list(search(LINK.rsplit("/", 1)[-1])) == ["drawing-two"]
+    assert search("CAFE synchronization") == {
+        "drawing-one": {"sources": [{"kind": "drive", "label": "Design notes", "url": drive_url}]},
+    }
+    assert list(search(drive_id)) == ["drawing-one"]
+    assert list(search(archived_url)) == ["drawing-two"]
+    assert search("missing reference") == {}
 
 
 def test_empty_then_saved_attempt_is_shared_and_marked_as_host_storage(running):
@@ -103,6 +152,53 @@ def test_daily_backup_keeps_the_first_saved_version(running):
     backups = list((root / ".local/practice/backups").glob("*.json"))
     assert len(backups) == 1
     assert json.loads(backups[0].read_text()) == {"revision": first["revision"], "project": PROJECT}
+
+
+def test_drawing_archive_persists_independently_of_project_saves(running):
+    root, port = running
+    project = {
+        **PROJECT,
+        "problemId": "shared-problem",
+        "drawingId": "drawing-one",
+        "past": [{"problemId": "shared-problem", "drawingId": "drawing-two"}],
+    }
+    _, first = save(port, None, project)
+    _, empty = call(port, "GET", practice.DRAWING_ARCHIVE_API)
+    assert empty == {"archivedDrawingIds": []}
+
+    url = practice.DRAWING_ARCHIVE_API + "/drawing-two"
+    response, archived = call(port, "PUT", url, {"archived": True}, HEADERS)
+    assert response.status == 200
+    assert archived == {"archivedDrawingIds": ["drawing-two"]}
+    assert call(port, "GET", practice.API)[1] == {"revision": first["revision"], "project": project}
+
+    # A window editing from before the archive can still save at its original revision.
+    updated = {**project, "draft": {"index": None, "notes": "Later edits"}}
+    response, second = save(port, first["revision"], updated)
+    assert response.status == 200
+    assert call(port, "GET", practice.DRAWING_ARCHIVE_API)[1] == archived
+    archive = practice.DrawingArchive(root / ".local/practice/drawing-archive.json")
+    assert archive.list_ids() == ["drawing-two"]
+
+    response, restored = call(port, "PUT", url, {"archived": False}, HEADERS)
+    assert response.status == 200
+    assert restored == {"archivedDrawingIds": []}
+    assert archive.list_ids() == []
+    assert call(port, "GET", practice.API)[1] == {"revision": second["revision"], "project": updated}
+
+
+def test_drawing_archive_concurrent_updates_and_request_validation(running):
+    _, port = running
+    path = practice.DRAWING_ARCHIVE_API
+    with ThreadPoolExecutor(2) as pool:
+        outcomes = list(pool.map(lambda ident: call(port, "PUT", path + "/" + ident, {"archived": True}, HEADERS), ["one", "two"]))
+    assert all(response.status == 200 for response, _ in outcomes)
+    assert call(port, "PUT", path + "/%2E%2E", {"archived": True}, HEADERS)[0].status == 400
+    assert call(port, "PUT", path + "/three", {"archived": "false"}, HEADERS)[0].status == 400
+    assert call(port, "PUT", path + "/three", {"archived": True}, {"Content-Type": "application/json"})[0].status == 403
+    response, archive = call(port, "GET", path)
+    assert response.status == 200 and response.getheader("Cache-Control") == "no-store"
+    assert archive == {"archivedDrawingIds": ["one", "two"]}
 
 
 @pytest.mark.parametrize(

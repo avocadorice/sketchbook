@@ -39,6 +39,17 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   </array>
   <key>CFBundleIconFile</key>
   <string>Excalidraw.icns</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.barney.sketchbook.app</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>barney-sketchbook</string>
+      </array>
+    </dict>
+  </array>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

@@ -5,6 +5,8 @@
 @property NSWindow *window;
 @property NSURL *baseURL;
 @property WKWebView *web;
+@property BOOL newDrawingRequested;
+@property BOOL openingNewDrawing;
 @end
 @implementation Sketchbook
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
@@ -14,6 +16,12 @@
  NSMenu *menu=[NSMenu new]; NSMenuItem *app=[NSMenuItem new]; NSMenu *am=[NSMenu new];
  [am addItemWithTitle:@"About Excalidraw" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
  [am addItemWithTitle:@"Quit Excalidraw" action:@selector(terminate:) keyEquivalent:@"q"]; app.submenu=am; [menu addItem:app];
+ NSMenuItem *file = [NSMenuItem new];
+ file.title = @"File";
+ file.submenu = [[NSMenu alloc] initWithTitle:@"File"];
+ NSMenuItem *newDrawing = [file.submenu addItemWithTitle:@"New Drawing" action:@selector(newDrawing:) keyEquivalent:@"n"];
+ newDrawing.target = self;
+ [menu addItem:file];
  NSMenuItem *edit=[NSMenuItem new]; edit.title=@"Edit"; NSMenu *em=[[NSMenu alloc] initWithTitle:@"Edit"];
  for(NSArray *a in @[@[@"Undo",@"undo:",@"z"],@[@"Cut",@"cut:",@"x"],@[@"Copy",@"copy:",@"c"],@[@"Paste",@"paste:",@"v"],@[@"Select All",@"selectAll:",@"a"]]) [em addItemWithTitle:a[0] action:NSSelectorFromString(a[1]) keyEquivalent:a[2]];
  edit.submenu=em;[menu addItem:edit];
@@ -21,9 +29,58 @@
  NSMenuItem *reload=[vm addItemWithTitle:@"Reload Excalidraw" action:@selector(reload:) keyEquivalent:@"r"];reload.target=self;view.submenu=vm;[menu addItem:view];NSApp.mainMenu=menu;
  self.web=[[WKWebView alloc] initWithFrame:NSZeroRect configuration:[WKWebViewConfiguration new]];self.web.navigationDelegate=self;self.web.UIDelegate=self;
  self.window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,1400,900) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
- self.window.title=@"Excalidraw";self.window.contentView=self.web;self.window.delegate=self;self.window.minSize=NSMakeSize(950,650);[self.window setFrameAutosaveName:@"SketchbookWindow"];[self.window center];[self show];[self load];
+ self.window.title=@"Excalidraw";self.window.contentView=self.web;self.window.delegate=self;self.window.minSize=NSMakeSize(950,650);[self.window setFrameAutosaveName:@"SketchbookWindow"];[self.window center];[self show];
+ if (self.newDrawingRequested) {
+  self.newDrawingRequested = NO;
+  [self loadNewDrawing];
+ } else {
+  [self load];
+ }
 }
 - (void)load {[self.web loadRequest:[NSURLRequest requestWithURL:self.baseURL]];}
+- (void)loadNewDrawing {
+ NSURLComponents *components = [NSURLComponents componentsWithURL:self.baseURL resolvingAgainstBaseURL:NO];
+ NSMutableArray<NSURLQueryItem *> *query = [NSMutableArray array];
+ for (NSURLQueryItem *item in components.queryItems) {
+  if (![item.name isEqualToString:@"new"]) [query addObject:item];
+ }
+ [query addObject:[NSURLQueryItem queryItemWithName:@"new" value:@"1"]];
+ components.queryItems = query;
+ [self.web loadRequest:[NSURLRequest requestWithURL:components.URL]];
+}
+- (void)newDrawing:(id)sender {
+ if (!self.web || self.web.isLoading) {
+  self.newDrawingRequested = YES;
+  return;
+ }
+ [self show];
+ if (self.openingNewDrawing) return;
+ if (!self.web.URL) {
+  [self loadNewDrawing];
+  return;
+ }
+ self.openingNewDrawing = YES;
+ // An installed bridge owns the operation even if it reports that saving or navigation is busy.
+ [self.web callAsyncJavaScript:
+     @"if (window.sketchbookNewDrawing) { await window.sketchbookNewDrawing(); return true; }"
+      "if (window.sketchbookFlushDraft) await window.sketchbookFlushDraft(); return false;"
+     arguments:@{} inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value, NSError *error) {
+  self.openingNewDrawing = NO;
+  if (error) {
+   [self alert:@"Could not create a new drawing. Save or export your sketch before trying again."];
+  } else if (![value boolValue]) {
+   [self loadNewDrawing];
+  }
+ }];
+}
+- (void)application:(NSApplication *)application openURLs:(NSArray<NSURL *> *)URLs {
+ if ([URLs containsObject:[NSURL URLWithString:@"barney-sketchbook://new"]]) [self newDrawing:nil];
+}
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+ if (!self.newDrawingRequested) return;
+ self.newDrawingRequested = NO;
+ [self newDrawing:nil];
+}
 - (void)show {[self.window makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];}
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)flag {[self show];return YES;}
 - (void)alert:(NSString *)message {NSAlert *a=[NSAlert new];a.messageText=@"Excalidraw";a.informativeText=message;[a runModal];}

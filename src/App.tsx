@@ -8,7 +8,7 @@ import { saveProjectRecovering } from "./projectPersistence";
 import { tutorContext, tutorConversationContext, type Focus } from "./tutorContext";
 import { organizeProblems, renameProblem } from "./problems";
 import { captureViewport, visibleRegions, screenToScene, sceneToScreen, type View } from "./viewport";
-import { createSketchProject, isSketchProject, legacyView, openProblem, shelveProject, type LegacySelection } from "./workspace";
+import { createSketchProject, isSketchProject, legacyView, openProblem, shelveProject, startSketch, type LegacySelection } from "./workspace";
 import { checkpointFromSource } from './sourceSelection';
 import { LegacyHistory } from "./LegacyHistory";
 
@@ -24,7 +24,8 @@ import { FramePresentation, capturePresentation, type PresentationSnapshot } fro
 
 function sourceFromLocation() {
   const params = new URLSearchParams(location.search);
-  return { drawingId: params.get('drawingId'), problemId: params.get('problemId'), checkpointId: params.get('checkpointId'), scene: params.get('scene') };
+  return { newDrawing: params.get('new') === '1', drawingId: params.get('drawingId'), problemId: params.get('problemId'),
+    checkpointId: params.get('checkpointId'), scene: params.get('scene') };
 }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 function sceneFrom(elements: readonly ExcalidrawElement[], state: AppState): Scene {
@@ -57,9 +58,14 @@ export function App(): React.JSX.Element {
   const [error, setError] = useState("");
   const [sourceNotice, setSourceNotice] = useState("");
   useEffect(() => { void loadProject().then(async value => {
+    const source = sourceFromLocation();
+    if (source.newDrawing) {
+      const project = value ? startSketch(organizeProblems(value.project)) : createSketchProject();
+      setLoaded(await saveProjectRecovering(project, value?.revision ?? null, value?.project));
+      return;
+    }
     if (!value) { setLoaded({ project: createSketchProject(), revision: null }); return; }
     let project = organizeProblems(value.project);
-    const source = sourceFromLocation();
     if (source.drawingId || source.problemId) {
       const matches = (entry: Pick<Project, 'drawingId' | 'problemId'>) => source.drawingId ? entry.drawingId === source.drawingId : entry.problemId === source.problemId;
       if (!matches(project)) {
@@ -87,7 +93,7 @@ function Practice({ initial, initialRevision, sourceNotice }: {
   const [presentation, setPresentation] = useState<PresentationSnapshot | null>(null);
   const [legacySelection, setLegacySelection] = useState<LegacySelection>(() => {
     const source = sourceFromLocation();
-    return checkpointFromSource(initial, source.checkpointId, source.scene);
+    return source.newDrawing ? null : checkpointFromSource(initial, source.checkpointId, source.scene);
   });
   const viewing = useRef(initial);
   const [focuses, setFocuses] = useState<Focus[]>([]);
@@ -222,10 +228,10 @@ function Practice({ initial, initialRevision, sourceNotice }: {
     change(next);
     queueVideos(scene.elements.flatMap(element => [element.link, element.text].flatMap(value => typeof value === 'string' ? findYoutubeVideos(value) : [])), next);
   }, [change, queueVideos]);
-  const loadCanvas = (next: Project): void => {
+  const loadCanvas = useCallback((next: Project): void => {
     setFocuses([]); setFocusScreen(null); setFocusing(false); setLegacySelection(null);
     loadingCanvas.current = true; api.current = null; current.current = next; setProject(next); setCanvasKey(value => value + 1);
-  };
+  }, []);
   const onReady = useCallback((instance: ExcalidrawImperativeAPI): void => {
     api.current = instance;
     requestAnimationFrame(() => { if (api.current !== instance) return; loadingCanvas.current = false; if (instance.getSceneElements().length) instance.scrollToContent(undefined, { fitToViewport: true, maxZoom: 1 }); });
@@ -236,16 +242,17 @@ function Practice({ initial, initialRevision, sourceNotice }: {
     setFocuses([]); setFocusScreen(null); setFocusing(false);
     setLegacySelection(selection); setCanvasKey(value => value + 1);
   };
-  const newProblem = async (): Promise<void> => {
-    if (busy || operationPending.current) return;
+  const newDrawing = useCallback(async (): Promise<boolean> => {
+    if (busy || operationPending.current) return false;
     operationPending.current = true;
-    const old = current.current; const fresh = createSketchProject();
-    const next: Project = { ...fresh, problems: [...(old.problems ?? []), ...fresh.problems!], files: old.files, past: shelveProject(old) };
     setBusy(true); setImportError(""); loadingCanvas.current = true;
-    try { const saved = await persist(next); loadCanvas(saved); setMessage("New sketch ready."); }
-    catch { loadingCanvas.current = false; }
+    try {
+      const saved = await persist(startSketch(current.current));
+      loadCanvas(saved); setMessage("New drawing ready.");
+      return true;
+    } catch { loadingCanvas.current = false; return false; }
     finally { operationPending.current = false; setBusy(false); }
-  };
+  }, [busy, loadCanvas, persist]);
   const importAttempt = async (file: File): Promise<void> => {
     if (busy || operationPending.current) return;
     operationPending.current = true; setBusy(true); setImportError(""); loadingCanvas.current = true;
@@ -312,7 +319,11 @@ function Practice({ initial, initialRevision, sourceNotice }: {
     window.sketchbookFlushDraft = async () => { if (writer.current) await writer.current; if (failure.current) throw failure.current; };
     window.practicePadFlushDraft = window.sketchbookFlushDraft;
     return () => { delete window.sketchbookFlushDraft; delete window.practicePadFlushDraft; };
-  }, [persist]);
+  }, []);
+  useEffect(() => {
+    window.sketchbookNewDrawing = newDrawing;
+    return () => { delete window.sketchbookNewDrawing; };
+  }, [newDrawing]);
   const displayed = legacyView(project, legacySelection);
   viewing.current = displayed;
   const { draft, attempt } = displayed;
@@ -322,7 +333,8 @@ function Practice({ initial, initialRevision, sourceNotice }: {
     if (project.drawingId) params.set('drawingId', project.drawingId);
     if (project.problemId) params.set('problemId', project.problemId);
     // Checkpoint deep links apply only while viewing their original archive.
-    if (project.drawingId !== initial.drawingId) { params.delete('checkpointId'); params.delete('scene'); }
+    if (params.get('new') === '1' || project.drawingId !== initial.drawingId) { params.delete('checkpointId'); params.delete('scene'); }
+    params.delete('new');
     params.delete('mode');
     history.replaceState(null, '', `${location.pathname}?${params}${location.hash}`);
   }, [project.drawingId, project.problemId]);
@@ -344,6 +356,7 @@ function Practice({ initial, initialRevision, sourceNotice }: {
   return <div className="practice-app excalidraw-standalone">
     <header className="practice-header excalidraw-header">
       <div className="app-identity"><h1>Excalidraw</h1><input aria-label="Sketch title" maxLength={2000} disabled={busy} readOnly={readOnly} value={attempt.prompt} placeholder="Untitled sketch" onChange={e => change(renameProblem(current.current, e.target.value))} /></div>
+      <button type="button" className="new-drawing-button" disabled={busy} onClick={() => void newDrawing()}>New drawing</button>
     </header>
     <Feedback mode="system-design" menuRequest={feedbackRequest} />
     <input ref={importFile} type="file" accept="application/json,.json,.excalidraw" hidden disabled={busy}
@@ -372,7 +385,7 @@ function Practice({ initial, initialRevision, sourceNotice }: {
             {!readOnly && <MainMenu.DefaultItems.ClearCanvas />}
             <MainMenu.Separator />
             <MainMenu.ItemLink href="/?mode=questions&kind=excalidraw" target="_blank" rel="noreferrer">Past Excalidraws</MainMenu.ItemLink>
-            <MainMenu.Item disabled={busy} onClick={() => void newProblem()}>New sketch</MainMenu.Item>
+            <MainMenu.Item disabled={busy} onClick={() => void newDrawing()}>New drawing</MainMenu.Item>
             <MainMenu.Item disabled={busy} onClick={() => importFile.current?.click()}>Import sketch or library</MainMenu.Item>
             <MainMenu.Item disabled={busy} onClick={exportLibrary}>Export all drawings</MainMenu.Item>
             <MainMenu.Item onClick={() => setShowTutor(value => !value)}>{showTutor ? "Hide Tutor" : "Show Tutor"}</MainMenu.Item>

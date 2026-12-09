@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
-import { createSketchProject, openProblem, shelveProject } from './workspace';
+import { createSketchProject, openProblem, shelveProject, startSketch } from './workspace';
 import { loadProject, parseImport, saveProject, type Project } from './storage';
 import { saveProjectRecovering } from './projectPersistence';
 
@@ -30,6 +30,24 @@ test('stale sketch switching recovers automatically and opens the requested diag
   assert.equal(result.project.past?.[0].drawingId, base.drawingId);
   assert.equal(result.project.past?.[0].draft.notes, remote.draft.notes);
   assert.deepEqual(await loadProject(), { project: parseImport(JSON.stringify(result.project)), revision: result.revision });
+});
+
+test('creating a drawing from a stale window keeps the latest previous drawing and its images', async () => {
+  const base = library();
+  const revision = await saveProject(base, null);
+  const remote = structuredClone(base);
+  remote.draft.scene.elements.push({ id: 'image', type: 'image', fileId: 'photo' });
+  remote.files.photo = { id: 'photo', mimeType: 'image/png', dataURL: 'data:image/png;base64,AA==', created: 1 } as Project['files'][string];
+  await saveProject(remote, revision);
+
+  const fresh = startSketch(base);
+  const { project } = await saveProjectRecovering(fresh, revision, base);
+  assert.equal(project.drawingId, fresh.drawingId);
+  assert.deepEqual(project.draft.scene.elements, []);
+  const previous = project.past!.find(entry => entry.drawingId === base.drawingId);
+  assert.deepEqual(previous?.draft, remote.draft);
+  assert.deepEqual(project.files, remote.files);
+  assert.equal(project.past?.length, 2);
 });
 
 test('unsaved local edits and different remote edits both survive automatic recovery', async () => {

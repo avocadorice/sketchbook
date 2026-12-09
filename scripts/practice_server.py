@@ -16,6 +16,7 @@ import ipaddress
 import json
 import os
 import posixpath
+import re
 import tempfile
 import threading
 import uuid
@@ -27,19 +28,38 @@ from urllib.parse import unquote, urlsplit, parse_qs
 try:
     from .tutor import TutorStore, PROVIDERS, run_provider
     from .design_review import ReviewStore
+    from .question_bank_search import DrawingSearch
 except ImportError:
     from tutor import TutorStore, PROVIDERS, run_provider
     from design_review import ReviewStore
+    from question_bank_search import DrawingSearch
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 8095
 API = "/static/practice/api/project"  # "api/project" relative to the practice page.
+DRAWING_ARCHIVE_API = "/static/practice/api/drawing-archive"
+DRAWING_SEARCH_API = "/static/practice/api/drawing-search"
+DRAWING_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 MAX_BYTES = 64 * 1024 * 1024  # Pasted images are stored inline as data URLs.
 TAILNET = ipaddress.ip_network("100.64.0.0/10")  # Tailscale addresses; not "private" to Python.
 
 
 class Conflict(Exception):
     pass
+
+
+def write_json_atomically(path: Path, value: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.")
+    try:
+        with os.fdopen(descriptor, "w") as handle:
+            json.dump(value, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
 
 
 class ProjectStore:
@@ -77,17 +97,42 @@ class ProjectStore:
                 except FileExistsError:
                     pass
             # Write a temporary file, then rename it, so a crash never leaves half a project.
-            descriptor, temporary = tempfile.mkstemp(dir=self.path.parent, prefix=".project.")
-            try:
-                with os.fdopen(descriptor, "w") as handle:
-                    json.dump({"revision": revision, "project": project}, handle)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                os.replace(temporary, self.path)
-            except BaseException:
-                os.unlink(temporary)
-                raise
+            write_json_atomically(self.path, {"revision": revision, "project": project})
             return revision
+
+
+class DrawingArchive:
+    """Store visibility separately so saving a drawing cannot revert its archive status."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.lock = threading.Lock()
+
+    def _read(self) -> set[str]:
+        try:
+            saved = json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return set()
+        if not isinstance(saved, list) or any(not isinstance(ident, str) or not DRAWING_ID.fullmatch(ident) for ident in saved):
+            raise ValueError("Invalid drawing archive.")
+        return set(saved)
+
+    def list_ids(self) -> list[str]:
+        with self.lock:
+            return sorted(self._read())
+
+    def set_archived(self, ident: str, archived: bool) -> list[str]:
+        with self.lock:
+            ids = self._read()
+            if archived == (ident in ids):
+                return sorted(ids)
+            if archived:
+                ids.add(ident)
+            else:
+                ids.discard(ident)
+            ordered = sorted(ids)
+            write_json_atomically(self.path, ordered)
+            return ordered
 
 
 def parse_save(body: bytes) -> tuple[dict, str | None]:
@@ -112,6 +157,8 @@ def private_client(address: str) -> bool:
 
 class PracticeHandler(SimpleHTTPRequestHandler):
     store: ProjectStore
+    drawing_archive: DrawingArchive
+    drawing_search: DrawingSearch
     tutor: TutorStore
     review: ReviewStore
 
@@ -148,7 +195,24 @@ class PracticeHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 (http.server naming)
         if not self.allowed():
             return
-        if urlsplit(self.path).path == '/static/practice/api/review':
+        url = urlsplit(self.path)
+        if url.path == DRAWING_SEARCH_API:
+            query = parse_qs(url.query).get("q", [""])[0]
+            if len(query) > 1000:
+                self.reply(400, {"error": "Search terms must be at most 1,000 characters."})
+                return
+            try:
+                self.reply(200, self.drawing_search.search(query))
+            except (ValueError, OSError):
+                self.reply(503, {"error": "The linked sources could not be searched. Try again."})
+        elif self.path == DRAWING_ARCHIVE_API:
+            try:
+                archived_ids = self.drawing_archive.list_ids()
+            except (ValueError, OSError):
+                self.reply(503, {"error": "The drawing archive could not open. Try again."})
+            else:
+                self.reply(200, {"archivedDrawingIds": archived_ids})
+        elif urlsplit(self.path).path == '/static/practice/api/review':
             try:
                 query = parse_qs(urlsplit(self.path).query)
                 self.reply(200, self.review.public(summary=query.get('summary') == ['1']))
@@ -222,7 +286,8 @@ class PracticeHandler(SimpleHTTPRequestHandler):
     def do_PUT(self) -> None:  # noqa: N802
         if not self.allowed():
             return
-        if self.path != API:
+        archive_request = self.path.startswith(f"{DRAWING_ARCHIVE_API}/")
+        if self.path != API and not archive_request:
             self.send_error(405)
             return
         # A custom header and JSON type force a CORS preflight, which this server never approves,
@@ -231,6 +296,9 @@ class PracticeHandler(SimpleHTTPRequestHandler):
             "application/json"
         ):
             self.reply(403, {"error": "Missing practice request headers."})
+            return
+        if archive_request:
+            self.update_drawing_archive(self.path.removeprefix(f"{DRAWING_ARCHIVE_API}/"))
             return
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= MAX_BYTES:
@@ -248,6 +316,26 @@ class PracticeHandler(SimpleHTTPRequestHandler):
         else:
             self.reply(200, {"revision": revision})
 
+    def update_drawing_archive(self, ident: str) -> None:
+        try:
+            if not DRAWING_ID.fullmatch(ident):
+                raise ValueError("Invalid drawing ID.")
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= 1024:
+                raise ValueError("Invalid drawing archive request size.")
+            body = json.loads(self.rfile.read(length))
+            if not isinstance(body, dict) or set(body) != {"archived"} or not isinstance(body["archived"], bool):
+                raise ValueError("Expected an archived boolean.")
+        except ValueError as error:
+            self.reply(400, {"error": str(error)})
+            return
+        try:
+            archived_ids = self.drawing_archive.set_archived(ident, body["archived"])
+        except (ValueError, OSError):
+            self.reply(503, {"error": "The Mac could not update the drawing archive. Try again."})
+        else:
+            self.reply(200, {"archivedDrawingIds": archived_ids})
+
     def end_headers(self) -> None:
         static_path = self.static_path()
         if static_path and (static_path.endswith('.html') or Path(self.translate_path(self.path)).is_dir()):
@@ -257,11 +345,14 @@ class PracticeHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-        if self.path != API and not self.path.startswith('/static/practice/api/review'):  # Keep polling and autosave out of the log.
+        if urlsplit(self.path).path not in (API, DRAWING_SEARCH_API) and not self.path.startswith('/static/practice/api/review'):
             super().log_message(format, *args)
 
 
-def server(root: Path, host: str, port: int, data_dir: Path | None = None) -> ThreadingHTTPServer:
+def server(
+    root: Path, host: str, port: int, data_dir: Path | None = None, *,
+    public_origins: tuple[str, ...] = (), codex_home: Path | None = None,
+) -> ThreadingHTTPServer:
     data = data_dir if data_dir is not None else root / ".local"
     store = ProjectStore(data / "practice/project.json")
     saved = store.load()
@@ -285,6 +376,10 @@ def server(root: Path, host: str, port: int, data_dir: Path | None = None) -> Th
         if changed: store.save(saved["project"], saved["revision"])
     handler = partial(PracticeHandler, directory=str(root / "dist"))
     PracticeHandler.store = store
+    PracticeHandler.drawing_archive = DrawingArchive(data / "practice/drawing-archive.json")
+    PracticeHandler.drawing_search = DrawingSearch(
+        store.load, data, codex_home or Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")), public_origins,
+    )
     PracticeHandler.tutor = TutorStore(data / "tutor")
     PracticeHandler.review = ReviewStore(data / "review.sqlite", store, PracticeHandler.tutor, refiner=run_provider)
     return ThreadingHTTPServer((host, port), handler)

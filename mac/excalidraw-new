@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ $# -ne 0 ]]; then
+  printf 'Usage: excalidraw-new\n'
+  [[ $# -eq 1 && "$1" == "--help" ]]
+  exit
+fi
+
+app="$HOME/Applications/Excalidraw.app"
+plist="$app/Contents/Info.plist"
+scheme=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$plist" 2>/dev/null || true)
+if [[ "$scheme" == "barney-sketchbook" ]]; then
+  exec /usr/bin/open -a "$app" --url barney-sketchbook://new
+fi
+
+url=$(/usr/bin/defaults read com.barney.sketchbook.app SketchbookURL 2>/dev/null || true)
+if [[ -z "$url" && -f "$plist" ]]; then
+  url=$(/usr/libexec/PlistBuddy -c 'Print :SketchbookURL' "$plist" 2>/dev/null || true)
+fi
+url=${url:-http://127.0.0.1:8096/system-design/index.html}
+url=${url%%\#*}
+if [[ "$url" == *\?* ]]; then
+  exec /usr/bin/open --url "$url&new=1"
+fi
+exec /usr/bin/open --url "$url?new=1"

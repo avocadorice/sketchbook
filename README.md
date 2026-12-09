@@ -4,6 +4,14 @@ A standalone Excalidraw canvas with Tutor, served from `/system-design/index.htm
 
 The app opens directly to the drawing. **Past Excalidraws** opens the separate **Question Bank**, where search covers titles, tags and text in saved sketches and checkpoints. There are no Problems/Current problem tabs, tag filters, Focus toggles or Review controls in the editor. Archived checkpoints remain available through **Sketch details**.
 
+Question Bank can search Google Drive links pasted in drawings. Linked public Google Docs can contribute their text. For private Docs and text files, enable the Drive API in a Google Cloud project you own, create a **Desktop app** OAuth client, then run this once on the Mac hosting Excalidraw. Google offers a Personal mode for creator-only projects. [Google OAuth setup](https://support.google.com/cloud/answer/13464323)
+
+```sh
+uv run --with google-auth-oauthlib scripts/connect_question_bank_drive.py "/path/to/desktop-oauth-client.json"
+```
+
+Approve read-only Drive access in the browser. The host checks only files linked in drawings and keeps the refresh credential in its private data directory. The host can pick up the connection without a restart.
+
 Use **F** to create a frame for each slide, then **Present**. Frames are ordered top-to-bottom, then left-to-right. Use **← / →**, Page Up/Down, Space, Home/End, or navigation buttons; **Esc** closes. Touch devices can swipe. Slides are immutable SVG snapshots rendered locally with their embedded images and frame clipping; presentation does not change the editable drawing.
 
 If another window saves first, the app fetches the latest revision and automatically reconciles the library. Edits to different sketches merge. Conflicting edits to the same sketch are kept separately with distinct conversations, while the original drawing and conversation stay intact. Host disconnection never silently switches to a browser-only library. **Retry saving** and **Export recovery backup** remain available for errors that require recovery.
