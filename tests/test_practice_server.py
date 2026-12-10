@@ -27,7 +27,7 @@ HEADERS = {"Content-Type": "application/json", "X-Nexo-Practice": "1"}
 @pytest.fixture
 def running(tmp_path):
     (tmp_path / "dist/practice").mkdir(parents=True)
-    (tmp_path / "dist/practice/index.html").write_text("<h1>practice</h1>")
+    (tmp_path / "dist/practice/index.html").write_text('<html><head><script src="./assets/app.js"></script></head><body><h1>practice</h1></body></html>')
     (tmp_path / "__init__.py").write_text("SECRET = 1\n")
     httpd = practice.server(tmp_path, "127.0.0.1", 0, codex_home=tmp_path / "codex")
     Thread(target=httpd.serve_forever, daemon=True).start()
@@ -107,6 +107,81 @@ def test_empty_then_saved_attempt_is_shared_and_marked_as_host_storage(running):
     response, saved = call(port, "GET", practice.API)
     assert saved == {"revision": result["revision"], "project": PROJECT}
     assert json.loads((root / ".local/practice/project.json").read_text()) == saved
+
+
+def test_drawing_reader_scopes_checkpoints_and_images_to_one_saved_scene(running):
+    root, port = running
+    svg = {'id': 'svg', 'mimeType': 'image/svg+xml', 'created': 1,
+           'dataURL': 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E'}
+    unrelated = {'id': 'other', 'mimeType': 'image/png', 'created': 1, 'dataURL': 'data:image/png;base64,U0VDUkVU'}
+    text = {'id': 'text', 'type': 'text', 'text': 'Original text', 'x': 3000, 'y': -100, 'link': 'https://example.test'}
+    picture = {'id': 'picture', 'type': 'image', 'fileId': 'svg'}
+    arrow = {'id': 'arrow', 'type': 'arrow', 'points': [[0, 0], [112, -8]], 'endBinding': {'elementId': 'text'}}
+    draft = {'id': 'shared', 'index': 1, 'scene': {'elements': [text], 'backgroundColor': '#ffffff'}}
+    archive = {
+        'drawingId': 'old-drawing', 'problemId': 'my-problem', 'draft': draft,
+        'drafts': {'1': {**draft, 'scene': {'elements': [picture], 'backgroundColor': '#121212'}}},
+        'attempt': {'prompt': 'Archive title', 'chapters': [
+            {'id': 'first', 'delta': {'added': [text, arrow, picture], 'removed': [], 'changed': []}},
+            {'id': 'shared', 'title': 'Diagram details', 'notes': 'Read from left to right.', 'delta': {
+                'added': [], 'removed': [], 'changed': [{'id': 'text', 'unset': ['link'], 'set': {'text': 'Updated label'}}],
+                'order': ['picture', 'text'], 'backgroundColor': '#123456',
+            }},
+            {'id': 'future', 'reset': True, 'delta': {'added': [], 'removed': [], 'changed': []}},
+        ]},
+    }
+    project = {**PROJECT, 'drawingId': 'active-drawing', 'files': {'svg': svg, 'other': unrelated}, 'past': [archive]}
+    assert save(port, None, project)[0].status == 200
+    assert call(port, 'PUT', practice.DRAWING_ARCHIVE_API + '/old-drawing', {'archived': True}, HEADERS)[0].status == 200
+    saved_file = root / '.local/practice/project.json'
+    original = saved_file.read_bytes()
+
+    url = practice.DRAWING_API + '?drawingId=old-drawing&checkpointId=shared'
+    response, snapshot = call(port, 'GET', url + '&scene=checkpoint')
+    assert response.status == 200 and response.getheader('Cache-Control') == 'no-store'
+    assert snapshot['drawingId'] == 'old-drawing' and snapshot['title'] == 'Archive title'
+    assert snapshot['sceneTitle'] == 'Diagram details' and snapshot['sceneNotes'] == 'Read from left to right.'
+    updated = {key: value for key, value in text.items() if key != 'link'} | {'text': 'Updated label'}
+    assert snapshot['scene'] == {'elements': [picture, arrow, updated], 'backgroundColor': '#123456'}
+    assert snapshot['files'] == {'svg': svg}
+    assert call(port, 'GET', url)[1]['scene']['elements'] == [text]
+    assert call(port, 'GET', url + '&scene=saved-draft')[1]['scene']['elements'] == [picture]
+    future = practice.DRAWING_API + '?drawingId=old-drawing&checkpointId=future&scene=checkpoint'
+    assert call(port, 'GET', future)[1]['scene'] == {'elements': [], 'backgroundColor': '#ffffff'}
+
+    reader_url = url.replace(practice.DRAWING_API, practice.DRAWING_READER) + '&scene=checkpoint'
+    response, html = call(port, 'GET', reader_url)
+    assert response.status == 200 and response.getheader('Content-Type') == 'text/html; charset=utf-8'
+    assert "img-src 'self'" in response.getheader('Content-Security-Policy')
+    assert b'Updated label' in html and b'./api/drawing?drawingId=old-drawing' in html and b'fileId=svg' in html
+    assert b'./index.html?drawingId=old-drawing' in html and b'U0VDUkVU' not in html
+
+    picture_url = url + '&scene=checkpoint&format=image&fileId=svg'
+    response, body = call(port, 'GET', picture_url)
+    assert response.status == 200 and response.getheader('Content-Type') == 'image/svg+xml'
+    assert response.getheader('Content-Security-Policy') == "sandbox; default-src 'none'"
+    assert body == b'<svg xmlns="http://www.w3.org/2000/svg"/>'
+    response, head_body = call(port, 'HEAD', picture_url)
+    assert response.getheader('Content-Length') == str(len(body)) and head_body == b''
+    assert call(port, 'GET', picture_url.replace('fileId=svg', 'fileId=other'))[0].status == 404
+    assert call(port, 'GET', picture_url.replace('scene=checkpoint', 'scene=draft'))[0].status == 404
+    assert call(port, 'GET', url + '&drawingId=active-drawing')[0].status == 400
+    assert call(port, 'GET', url.replace('checkpointId=shared', 'checkpointId=missing'))[0].status == 404
+    assert call(port, 'GET', url.replace('old-drawing', 'missing-drawing'))[0].status == 404
+    assert saved_file.read_bytes() == original
+
+
+def test_old_editor_drawing_link_advertises_reader_without_loading_a_drawing(running):
+    _, port = running
+    path = '/static/practice/index.html'
+    query = '?drawingId=saved-drawing&checkpointId=snapshot%2F1&scene=checkpoint'
+    response, editor = call(port, 'GET', path + query)
+    link = b'./drawing?drawingId=saved-drawing&amp;checkpointId=snapshot%2F1&amp;scene=checkpoint'
+    assert response.status == 200 and response.getheader('Cache-Control') == 'no-cache'
+    assert f'<./drawing{query}>' in response.getheader('Link')
+    assert b'<link rel="alternate"' in editor and b'<noscript>' in editor and editor.count(link) == 2
+    assert b'<script src="./assets/app.js"></script>' in editor
+    assert b'Drawing contents' not in call(port, 'GET', path + '?drawingId=a&drawingId=b')[1]
 
 
 def test_desktop_link_uses_existing_tutor_route_and_returns_attachment_receipt(running):

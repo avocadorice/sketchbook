@@ -9,7 +9,7 @@ import { tutorContext, tutorConversationContext, type Focus } from "./tutorConte
 import { organizeProblems, renameProblem } from "./problems";
 import { captureViewport, visibleRegions, screenToScene, sceneToScreen, type View } from "./viewport";
 import { createSketchProject, isSketchProject, legacyView, openProblem, shelveProject, startSketch, type LegacySelection } from "./workspace";
-import { checkpointFromSource } from './sourceSelection';
+import { checkpointFromSource, drawingLink } from './sourceSelection';
 import { LegacyHistory } from "./LegacyHistory";
 
 import { findYoutubeVideos } from "../../shared/studyVideoUrl";
@@ -27,6 +27,22 @@ function sourceFromLocation() {
   return { newDrawing: params.get('new') === '1', drawingId: params.get('drawingId'), problemId: params.get('problemId'),
     checkpointId: params.get('checkpointId'), scene: params.get('scene') };
 }
+
+async function copyLinkText(link: string | Promise<string>): Promise<boolean> {
+  const clipboard = navigator.clipboard;
+  if (!clipboard) return false;
+  try {
+    if (typeof link === 'string') await clipboard.writeText(link);
+    else if (clipboard.write && typeof ClipboardItem !== 'undefined') {
+      // WebKit needs the clipboard request to begin during the click, even if a save is pending.
+      const text = link.then(url => new Blob([url], { type: 'text/plain' }));
+      void text.catch(() => {});
+      await clipboard.write([new ClipboardItem({ 'text/plain': text })]);
+    } else return false;
+    return true;
+  } catch { return false; }
+}
+
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 function sceneFrom(elements: readonly ExcalidrawElement[], state: AppState): Scene {
   return normalizeScene({
@@ -109,13 +125,15 @@ function Practice({ initial, initialRevision, sourceNotice }: {
   const pending = useRef<Project | null>(null);
   const writer = useRef<Promise<Project> | null>(null);
   const failure = useRef<Error | null>(null);
-  const savedLabel = storageLocation() === "host" ? "Saved on the host Mac" : "Saved in this browser";
+  const hosted = storageLocation() === "host";
+  const savedLabel = hosted ? "Saved on the host Mac" : "Saved in this browser";
   const [saveStatus, setSaveStatus] = useState(savedLabel);
   const [saveError, setSaveError] = useState("");
   const [importError, setImportError] = useState("");
   const [busy, setBusy] = useState(false);
   const [canvasKey, setCanvasKey] = useState(0);
   const [message, setMessage] = useState(sourceNotice);
+  const [copyableLink, setCopyableLink] = useState('');
   const [feedbackRequest, setFeedbackRequest] = useState<{ tab: "new" | "queue"; returnFocus?: HTMLElement | null } | null>(null);
   const importFile = useRef<HTMLInputElement>(null);
   const queuedVideos = useRef(new Set<string>());
@@ -230,6 +248,7 @@ function Practice({ initial, initialRevision, sourceNotice }: {
   }, [change, queueVideos]);
   const loadCanvas = useCallback((next: Project): void => {
     setFocuses([]); setFocusScreen(null); setFocusing(false); setLegacySelection(null);
+    setCopyableLink('');
     loadingCanvas.current = true; api.current = null; current.current = next; setProject(next); setCanvasKey(value => value + 1);
   }, []);
   const onReady = useCallback((instance: ExcalidrawImperativeAPI): void => {
@@ -239,6 +258,7 @@ function Practice({ initial, initialRevision, sourceNotice }: {
   const selectLegacyCheckpoint = (selection: LegacySelection): void => {
     if (busy || isSketchProject(current.current)) return;
     loadingCanvas.current = true;
+    setCopyableLink('');
     setFocuses([]); setFocusScreen(null); setFocusing(false);
     setLegacySelection(selection); setCanvasKey(value => value + 1);
   };
@@ -286,6 +306,28 @@ function Practice({ initial, initialRevision, sourceNotice }: {
     if (writer.current) await writer.current.catch(() => {});
     await persist(current.current).catch(() => {});
   };
+  const copyDrawingLink = async (): Promise<void> => {
+    if (busy || operationPending.current) return;
+    const target = current.current;
+    const page = location.href;
+    const linkFor = (saved: Project) => drawingLink(page, saved, saved.drawingId === target.drawingId ? legacySelection : null,
+      hosted ? 'contents' : 'editor');
+    setCopyableLink('');
+    try {
+      const save = writer.current ?? (!revision.current || failure.current ? persist(target) : null);
+      if (save) operationPending.current = true;
+      const link = save ? save.then(linkFor).finally(() => { operationPending.current = false; }) : linkFor(target);
+      const [url, copied] = await Promise.all([link, copyLinkText(link)]);
+      const notice = copied ? 'Drawing link copied.' : 'Copy this drawing link.';
+      setMessage(notice);
+      if (copied) api.current?.setToast({ message: notice });
+      else setCopyableLink(url);
+    } catch {
+      const notice = 'Could not prepare a link. Retry after the drawing saves.';
+      setMessage(notice);
+      api.current?.setToast({ message: notice });
+    }
+  };
   const capture = async (includeCanvas: boolean) => {
     if (loadingCanvas.current || operationPending.current) throw new Error('Wait for the drawing to finish opening, then send your question.');
     const capturedAPI = api.current;
@@ -328,6 +370,8 @@ function Practice({ initial, initialRevision, sourceNotice }: {
   viewing.current = displayed;
   const { draft, attempt } = displayed;
   const readOnly = !isSketchProject(project);
+  const contentsLink = hosted && project.drawingId && revision.current
+    ? drawingLink(location.href, project, legacySelection, 'contents') : null;
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (project.drawingId) params.set('drawingId', project.drawingId);
@@ -356,6 +400,7 @@ function Practice({ initial, initialRevision, sourceNotice }: {
   return <div className="practice-app excalidraw-standalone">
     <header className="practice-header excalidraw-header">
       <div className="app-identity"><h1>Excalidraw</h1><input aria-label="Sketch title" maxLength={2000} disabled={busy} readOnly={readOnly} value={attempt.prompt} placeholder="Untitled sketch" onChange={e => change(renameProblem(current.current, e.target.value))} /></div>
+      {contentsLink && <a className="drawing-contents-link" href={contentsLink} target="_blank" rel="noreferrer" aria-label="Drawing contents">Contents</a>}
       <button type="button" className="new-drawing-button" disabled={busy} onClick={() => void newDrawing()}>New drawing</button>
     </header>
     <Feedback mode="system-design" menuRequest={feedbackRequest} />
@@ -386,6 +431,7 @@ function Practice({ initial, initialRevision, sourceNotice }: {
             <MainMenu.Separator />
             <MainMenu.ItemLink href="/?mode=questions&kind=excalidraw" target="_blank" rel="noreferrer">Past Excalidraws</MainMenu.ItemLink>
             <MainMenu.Item disabled={busy} onClick={() => void newDrawing()}>New drawing</MainMenu.Item>
+            <MainMenu.Item disabled={busy} onClick={() => void copyDrawingLink()}>Copy drawing link</MainMenu.Item>
             <MainMenu.Item disabled={busy} onClick={() => importFile.current?.click()}>Import sketch or library</MainMenu.Item>
             <MainMenu.Item disabled={busy} onClick={exportLibrary}>Export all drawings</MainMenu.Item>
             <MainMenu.Item onClick={() => setShowTutor(value => !value)}>{showTutor ? "Hide Tutor" : "Show Tutor"}</MainMenu.Item>
@@ -411,7 +457,12 @@ function Practice({ initial, initialRevision, sourceNotice }: {
     </main>
     {presentation && <FramePresentation snapshot={presentation} onClose={() => setPresentation(null)} />}
     <div className="design-sr-only" role="status">{message}</div>
-    {(saveError || importError) && <footer className="workspace-status">
+    {(saveError || importError || copyableLink) && <footer className="workspace-status">
+      {copyableLink && <div className="drawing-link-fallback">
+        <label htmlFor="drawing-link">Copy this drawing link.</label>
+        <input id="drawing-link" aria-label="Drawing link" readOnly value={copyableLink} onFocus={event => event.currentTarget.select()} />
+        <button onClick={() => setCopyableLink('')}>Dismiss</button>
+      </div>}
       {importError && <span role="alert">{importError} <button onClick={() => setImportError("")}>Dismiss</button></span>}
       {saveError && <span role="alert">{saveError} <button disabled={busy} onClick={() => void retrySave()}>Retry saving</button> <button disabled={busy} onClick={exportLibrary}>Export recovery backup</button></span>}
     </footer>}

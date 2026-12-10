@@ -30,8 +30,8 @@ _URL = re.compile(
     re.IGNORECASE,
 )
 _DESIGN_ROUTES = {
-    '/system-design', '/system-design/', '/system-design/index.html',
-    '/static/practice/', '/static/practice/index.html',
+    '/system-design', '/system-design/', '/system-design/index.html', '/system-design/drawing',
+    '/static/practice/', '/static/practice/index.html', '/static/practice/drawing',
 }
 _LOCAL_HOSTS = frozenset({'localhost', '127.0.0.1', '::1'})
 

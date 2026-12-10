@@ -50,6 +50,14 @@ def test_visible_messages_link_only_explicit_drawing_references(tmp_path):
     assert results == {'first-drawing': [source], 'other-drawing': [source]}
 
 
+def test_reader_links_are_backlinks_from_the_known_host_or_relative_path(tmp_path):
+    rollout(tmp_path, THREAD, message(f'{ORIGIN}/system-design/drawing?drawingId=first-drawing'),
+            message('/static/practice/drawing?drawingId=other-drawing'),
+            message('https://unrelated.test/system-design/drawing?drawingId=archived-drawing'))
+    results = codex_backlinks(DRAWINGS, tmp_path, origins=(ORIGIN,))
+    assert set(results) == {'first-drawing', 'other-drawing'}
+
+
 def test_archive_event_messages_and_exact_file_reference(tmp_path):
     path = '/absolute/path/My Diagram.excalidraw'
     rollout(tmp_path, ARCHIVED, {'type': 'event_msg', 'payload': {'type': 'agent_message',

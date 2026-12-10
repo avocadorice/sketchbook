@@ -22,26 +22,50 @@ import threading
 import uuid
 from datetime import date
 from functools import partial
+from html import escape
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from pathlib import Path
-from urllib.parse import unquote, urlsplit, parse_qs
+from urllib.parse import unquote, urlencode, urlsplit, parse_qs
 try:
     from .tutor import TutorStore, PROVIDERS, run_provider
     from .design_review import ReviewStore
     from .question_bank_search import DrawingSearch
+    from .drawing_reader import render_drawing
+    from .drawing_snapshot import SCENE_KINDS, drawing_image, drawing_snapshot
 except ImportError:
     from tutor import TutorStore, PROVIDERS, run_provider
     from design_review import ReviewStore
     from question_bank_search import DrawingSearch
+    from drawing_reader import render_drawing
+    from drawing_snapshot import SCENE_KINDS, drawing_image, drawing_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 8095
 API = "/static/practice/api/project"  # "api/project" relative to the practice page.
 DRAWING_ARCHIVE_API = "/static/practice/api/drawing-archive"
 DRAWING_SEARCH_API = "/static/practice/api/drawing-search"
+DRAWING_READER = "/static/practice/drawing"
+DRAWING_API = "/static/practice/api/drawing"
 DRAWING_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 MAX_BYTES = 64 * 1024 * 1024  # Pasted images are stored inline as data URLs.
 TAILNET = ipaddress.ip_network("100.64.0.0/10")  # Tailscale addresses; not "private" to Python.
+
+
+def drawing_query(query: str) -> dict[str, str]:
+    values = parse_qs(query, keep_blank_values=True, max_num_fields=12)
+    if any(len(value) != 1 for value in values.values()):
+        raise ValueError("Use one value for each drawing-link parameter.")
+    params = {key: value[0] for key, value in values.items()}
+    if not DRAWING_ID.fullmatch(params.get("drawingId", "")):
+        raise ValueError("A valid drawing ID is required.")
+    checkpoint = params.get("checkpointId")
+    kind = params.get("scene")
+    if checkpoint is not None and not 1 <= len(checkpoint) <= 100:
+        raise ValueError("Invalid checkpoint ID.")
+    if kind is not None and (kind not in SCENE_KINDS or not checkpoint):
+        raise ValueError("Choose a checkpoint for the requested scene kind.")
+    return params
 
 
 class Conflict(Exception):
@@ -172,7 +196,8 @@ class PracticeHandler(SimpleHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def allowed(self) -> bool:
         if private_client(self.client_address[0]):
@@ -192,10 +217,102 @@ class PracticeHandler(SimpleHTTPRequestHandler):
         # The served directory is static/ itself, so a decoded ".." has nowhere outside to reach.
         return super().translate_path(self.static_path() or "/missing")
 
+    def send_head(self):
+        """Advertise the readable page on existing saved-drawing editor links."""
+        url = urlsplit(self.path)
+        if url.path != '/static/practice/index.html' or not url.query:
+            return super().send_head()
+        try:
+            params = drawing_query(url.query)
+            if params.get('new') == '1':
+                return super().send_head()
+            body = Path(self.translate_path(self.path)).read_bytes()
+        except (OSError, ValueError):
+            return super().send_head()
+        source = {key: params[key] for key in ('drawingId', 'problemId', 'checkpointId', 'scene') if key in params}
+        reader = './drawing?' + urlencode(source)
+        href = escape(reader, quote=True)
+        metadata = f'<link rel="alternate" type="text/html" title="Drawing contents" href="{href}">'
+        fallback = f'<noscript><p><a href="{href}">Drawing contents</a></p></noscript>'
+        body = body.replace(b'</head>', metadata.encode() + b'</head>', 1)
+        body = body.replace(b'</body>', fallback.encode() + b'</body>', 1)
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Link', f'<{reader}>; rel="alternate"; type="text/html"; title="Drawing contents"')
+        self.end_headers()
+        return BytesIO(body)
+
+    def read_drawing(self, path: str, query: str) -> None:
+        try:
+            params = drawing_query(query)
+            ident = params["drawingId"]
+            checkpoint = params.get("checkpointId")
+            kind = params.get("scene")
+            image_request = path == DRAWING_API and params.get("format") == "image"
+            file_id = params.get("fileId", "")
+            if image_request and not 1 <= len(file_id) <= 1024:
+                raise ValueError("A valid image ID is required.")
+            if not image_request and ("format" in params or "fileId" in params):
+                raise ValueError("Invalid drawing response format.")
+        except ValueError as error:
+            self.reply(400, {"error": str(error)})
+            return
+
+        try:
+            snapshot = drawing_snapshot(self.store.load(), ident, checkpoint, kind)
+        except (ValueError, OSError, KeyError, TypeError):
+            self.reply(503, {"error": "The saved drawing could not be read."})
+            return
+        if snapshot is None:
+            self.reply(404, {"error": "The requested drawing or scene could not be found."})
+            return
+        if image_request:
+            image = drawing_image(snapshot, file_id)
+            if image is None:
+                self.reply(404, {"error": "The requested image was not found in this scene."})
+                return
+            content_type, body = image
+        elif path == DRAWING_API:
+            self.reply(200, snapshot)
+            return
+        else:
+            source = {"drawingId": ident}
+            if "problemId" in snapshot:
+                source["problemId"] = snapshot["problemId"]
+            if checkpoint:
+                source["checkpointId"] = checkpoint
+            if kind:
+                source["scene"] = kind
+            editor_href = "./index.html?" + urlencode(source)
+            data_href = "./api/drawing?" + urlencode(source)
+
+            def image_href(referenced_file_id: str) -> str:
+                return data_href + "&" + urlencode({"format": "image", "fileId": referenced_file_id})
+
+            content_type = "text/html; charset=utf-8"
+            body = render_drawing(snapshot, editor_href, data_href, image_href).encode("utf-8")
+
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if image_request:
+            self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
+        else:
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
     def do_GET(self) -> None:  # noqa: N802 (http.server naming)
         if not self.allowed():
             return
         url = urlsplit(self.path)
+        if url.path in (DRAWING_READER, DRAWING_API):
+            self.read_drawing(url.path, url.query)
+            return
         if url.path == DRAWING_SEARCH_API:
             query = parse_qs(url.query).get("q", [""])[0]
             if len(query) > 1000:
@@ -250,7 +367,10 @@ class PracticeHandler(SimpleHTTPRequestHandler):
     def do_HEAD(self) -> None:  # noqa: N802
         if not self.allowed():
             return
-        if self.static():
+        url = urlsplit(self.path)
+        if url.path in (DRAWING_READER, DRAWING_API):
+            self.read_drawing(url.path, url.query)
+        elif self.static():
             super().do_HEAD()
         else:
             self.send_error(405)

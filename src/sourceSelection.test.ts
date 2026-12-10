@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkpoint, createAttempt } from './history';
 import { organizeProblems } from './problems';
-import { checkpointFromSource } from './sourceSelection';
+import { checkpointFromSource, drawingLink } from './sourceSelection';
 import { tutorContext } from './tutorContext';
 import { legacyView } from './workspace';
 import type { Project } from './storage';
@@ -51,4 +51,33 @@ test('existing deep links keep their prior precedence and missing targets keep t
   assert.equal(checkpointFromSource(stored, null, 'checkpoint'), null);
   assert.equal(checkpointFromSource(stored, 'missing', 'checkpoint'), null);
   assert.equal(checkpointFromSource(stored, 'missing', 'saved-draft'), null);
+});
+
+test('a copied drawing link drops transient options and keeps the exact drawing ID', () => {
+  const stored = project();
+  const url = new URL(drawingLink('http://localhost:8095/static/practice/index.html?new=1&checkpointId=old#other', stored, null));
+  assert.equal(url.origin, 'http://localhost:8095');
+  assert.equal(url.pathname, '/static/practice/index.html');
+  assert.deepEqual([...url.searchParams], [['drawingId', stored.drawingId], ['problemId', stored.problemId]]);
+  assert.equal(url.hash, '');
+});
+
+test('copied archive links reopen the viewed checkpoint or draft when they share the same ID', () => {
+  const stored = project();
+  for (const selection of [{ index: 0 }, { index: 0, draft: true }, { index: 0, draft: true, savedDraft: true }, { index: null, draft: true }]) {
+    const params = new URL(drawingLink('https://example.test/system-design/index.html', stored, selection, 'contents')).searchParams;
+    const reopened = checkpointFromSource(stored, params.get('checkpointId'), params.get('scene'));
+    assert.deepEqual(legacyView(stored, reopened).draft.scene, legacyView(stored, selection).draft.scene);
+  }
+});
+
+test('hosted drawing links locate the contents on the same origin and under the same mount point', () => {
+  const stored = project();
+  for (const mount of ['/system-design', '/static/practice']) {
+    const url = new URL(drawingLink(`https://example.test${mount}/index.html?new=1#menu`, stored, { index: 1 }, 'contents'));
+    assert.equal(url.origin, 'https://example.test');
+    assert.equal(url.pathname, `${mount}/drawing`);
+    assert.deepEqual([...url.searchParams], [['drawingId', stored.drawingId], ['problemId', stored.problemId], ['checkpointId', 'shared-1'], ['scene', 'checkpoint']]);
+    assert.equal(url.hash, '');
+  }
 });

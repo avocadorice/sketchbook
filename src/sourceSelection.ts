@@ -1,5 +1,23 @@
 import type { Project } from './storage';
-import type { LegacySelection } from './workspace';
+import { legacyView, type LegacySelection } from './workspace';
+
+export function drawingLink(page: string, project: Project, selection: LegacySelection, destination: 'editor' | 'contents' = 'editor'): string {
+  if (!project.drawingId && !project.problemId) throw new Error('The drawing has no saved identifier.');
+  const url = destination === 'contents' ? new URL('./drawing', page) : new URL(page);
+  url.search = '';
+  url.hash = '';
+  if (project.drawingId) url.searchParams.set('drawingId', project.drawingId);
+  if (project.problemId) url.searchParams.set('problemId', project.problemId);
+  if (selection) {
+    const view = legacyView(project, selection);
+    if (view !== project && view.draft.id) {
+      const draftKind = !selection.savedDraft && project.draft.index === selection.index ? 'draft' : 'saved-draft';
+      url.searchParams.set('checkpointId', view.draft.id);
+      url.searchParams.set('scene', selection.draft ? draftKind : 'checkpoint');
+    }
+  }
+  return url.href;
+}
 
 /** IDs are shared by some checkpoints and their drafts; explicit links select the saved scene kind. */
 export function checkpointFromSource(project: Project, id: string | null, scene: string | null = null): LegacySelection {

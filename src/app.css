@@ -208,8 +208,12 @@
   white-space: nowrap;
 }
 .excalidraw-header .new-drawing-button:hover:enabled { background: #483960; }
+.excalidraw-header .drawing-contents-link { flex: none; font-size: .78rem; }
 .excalidraw-standalone .sketch-menu-status { padding: .35rem .5rem; color: var(--text-primary-color); font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere; }
 .excalidraw-standalone .sketch-menu-status > div { margin-top: .2rem; }
+.drawing-link-fallback { display: flex; align-items: center; flex: 1 1 100%; flex-wrap: wrap; gap: .5rem; }
+.drawing-link-fallback input { flex: 1; min-width: 10rem; padding: .3rem .45rem; border: 1px solid #484e5b; border-radius: 5px; background: #15171c; color: #e5e7eb; }
+.drawing-link-fallback button { padding: .3rem .45rem; }
 .excalidraw-standalone .App-menu_bottom > .footer-center {
   align-self: center;
   width: auto;
